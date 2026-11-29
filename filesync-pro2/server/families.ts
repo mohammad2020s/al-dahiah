@@ -9,7 +9,7 @@ import { createLimiter, clientIp } from "./rateLimit.ts";
 import { mailOwnerText, ownerEmailState } from "./contact.ts";
 
 export const FAMILY_CATS = ["أكلات شعبية", "حلويات ومعجنات", "قهوة وتمور", "بهارات وملح", "عطور وبخور", "سدو وحرف يدوية", "ملابس وخياطة", "عسل ومنتجات المزرعة", "غير ذلك"];
-const ORDER_WAYS = ["توصيل", "استلام من البيت", "نشارك في المهرجانات"];
+const ORDER_WAYS = ["توصيل", "استلام من البيت"];
 
 const hourLimit = createLimiter({ windowMs: 60 * 60_000, max: 3 });
 const dayLimit = createLimiter({ windowMs: 24 * 60 * 60_000, max: 6 });
@@ -165,7 +165,7 @@ export const FAMILIES_PAGE_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <title>الأسر المنتجة — التسجيلات</title>
-<link rel="icon" href="/images/logo.png" />
+<link rel="icon" type="image/svg+xml" href="/images/dahiah-logo.svg" />
 <style>
   :root { --brand:#a5492a; --ink:#3f2a22; --muted:#85695a; --line:#e2d5c6; --bg:#f1e7da; --card:#fffdf9; }
   * { box-sizing: border-box; }
