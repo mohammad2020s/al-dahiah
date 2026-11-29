@@ -15,7 +15,7 @@ const MAMLAHA = new RegExp(`(?<![\\p{L}\\p{M}])((?:[وف]${CM})?(?:[بكل]${CM}
 const callSpelling = (text: string) =>
   speakableTownName(text)
     .replace(/(^|[^\p{L}\p{M}])([وف]?[بك]?)(ا|ل)لَقْصَبْ/gu, (_m, b: string, p: string, a: string) => `${b}${p}${a}لقْصَبْ`)
-    .replace(/(^|[^\p{L}\p{M}])([وف]?[بك]?)الدَّاهِيِة(?![\p{L}\p{M}])/gu, (_m, b: string, p: string) => `${b}${p}الْدَّاْهِيِةْ`)
+    .replace(/(^|[^\p{L}\p{M}])([وف]?[بك]?)الَدَّاهِيَة(?![\p{L}\p{M}])/gu, (_m, b: string, p: string) => `${b}${p}الْدَّاْهِيِةْ`)
     .replace(MAMLAHA, (_m, pre: string, al: string | undefined, end: string) =>
       `${pre}${al ? (al.replace(/[\u064B-\u065F\u0670]/g, "") === "لل" ? "للمَمْلَحَ" : "المَمْلَحَ") : "مَمْلَحَ"}${end === "ت" ? "ت" : "ة"}`);
 import { PLACE_TOPICS } from "./alQasabKnowledge.ts";

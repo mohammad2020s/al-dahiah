@@ -260,7 +260,8 @@ test("najdify enforces the fixed Qasabi wording and leaves quotes alone", async 
 
 test("owner pronunciations are written into everything an AI voice reads", async () => {
   const { speakableTownName } = await import("./najdiStyle.ts");
-  assert.equal(speakableTownName("أنا الداهية"), "أنا الدَّاهِيِة");
+  assert.equal(speakableTownName("أنا الداهية"), "أنا الَدَّاهِيَة");
+  assert.equal(speakableTownName("وجونا من برّا"), "وجَوْنَا من برّا");
   assert.equal(speakableTownName("تبي أعرفك؟"), "تبي اعَرَّفْك؟");
   assert.equal(speakableTownName("حيّاك الله في القْصَب ديرتنا"), "حيّاك الله في الَقْصَبْ ديرَتْنَا");
   assert.equal(speakableTownName("رايح للقْصَب"), "رايح للَقْصَبْ");

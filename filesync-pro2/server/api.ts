@@ -614,7 +614,10 @@ const CLASSIC_VOICE_NOTE = "Voice: a lively, warm old Arab man, smiling and genu
 // "formal": a dignified announcer tone for official ads, reading the local dialect as written (owner, 27 Nov: «رسمي لكن باللهجة القصبية»).
 const FORMAL_VOICE_NOTE = "Voice: a dignified, formal Arabic news and events announcer, a deep, clear and confident voice, measured natural pace, calm authority and quiet warmth, never sleepy, never Egyptian, never exaggerated. The transcript is in everyday spoken dialect: he keeps it exactly as written, word for word, in that same dialect, and never turns any word into formal Fusha or changes its vowels. He pronounces every ق exactly like the q in القرآن (Quran) and قطر (Qatar), including in الَقْصَبْ (a-laq-ṣab: fatha on the l, no vowel after the q). In القَرْيَة the ق is deep and heavy and the ر is light.";
 
-export function buildSpeechPrompt(transcript: string, classic: boolean | "formal" = false): string {
+// "warm": the site voice, glad and friendly but not over-excited (owner, 29 Nov: «متحمس بزيادة»)
+const WARM_VOICE_NOTE = "Voice: a warm, friendly, cheerful old Arab man, smiling and glad to talk to the listener, moderately lively, never over-excited, never shouting, a natural relaxed pace with gentle rising and falling pitch, never flat, never sleepy, never Egyptian. He pronounces every ق exactly like the q in القرآن (Quran) and قطر (Qatar), including in الَقْصَبْ (a-laq-ṣab: fatha on the l, no vowel after the q) and مَرقَب.";
+
+export function buildSpeechPrompt(transcript: string, classic: boolean | "formal" | "warm" = false): string {
   const plain = transcript.replace(/[\u064B-\u0670\u065F]/g, "");
   if (!/[\u0600-\u06FF]/.test(plain)) return transcript;
   return [
@@ -622,7 +625,7 @@ export function buildSpeechPrompt(transcript: string, classic: boolean | "formal
     "### DIRECTOR'S NOTES",
     // Tested 17 Nov (7 owner words, listener check): naming Najd/Najdi made the voice say every ق as
     // «گ» whatever the notes said; a neutral voice line + this positive ق line got all 7 words right.
-    classic === "formal" ? FORMAL_VOICE_NOTE : classic ? CLASSIC_VOICE_NOTE : "Voice: a very excited, energetic, warm old Arab man, beaming with joy and genuinely thrilled to talk to the listener, a loud full voice with lively rising and falling pitch, natural brisk pace, never flat, never sleepy, never Egyptian. He pronounces every ق exactly like the q in القرآن (Quran) and قطر (Qatar), including in الَقْصَبْ (a-laq-ṣab: fatha on the l, no vowel after the q) and مَرقَب.",
+    classic === "formal" ? FORMAL_VOICE_NOTE : classic === "warm" ? WARM_VOICE_NOTE : classic ? CLASSIC_VOICE_NOTE : "Voice: a very excited, energetic, warm old Arab man, beaming with joy and genuinely thrilled to talk to the listener, a loud full voice with lively rising and falling pitch, natural brisk pace, never flat, never sleepy, never Egyptian. He pronounces every ق exactly like the q in القرآن (Quran) and قطر (Qatar), including in الَقْصَبْ (a-laq-ṣab: fatha on the l, no vowel after the q) and مَرقَب.",
     "#### TRANSCRIPT",
     transcript,
   ].join("\n");
@@ -843,7 +846,7 @@ apiRouter.post("/speak", speakLimit, async (req: Request, res: Response) => {
   const given = String(req.headers["x-stats-key"] || "");
   const asOwner = !!req.body?.asIs && expected.length > 0 && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
   // "classic": the 20 Nov voice (the tone the owner liked best), for ads
-  const classic: boolean | "formal" = req.body?.style === "formal" ? "formal" : req.body?.style === "classic";
+  const classic: boolean | "formal" | "warm" = req.body?.style === "formal" ? "formal" : req.body?.style === "warm" ? "warm" : req.body?.style === "classic";
   const spoken = (asOwner ? String(text) : ttsSpelling(speakableTownName(applyTaught(applyNajdiPhoneticDiacritics(String(text)))))).slice(0, classic ? 700 : 400);
   const limit = maxSpeechSeconds(spoken);
   // Paid key first when there is one (the free speech quota is gone after a few answers a day)
