@@ -122,10 +122,62 @@ export default function QasabMap({
     }
   });
   terrainOnRef.current = terrainOn;
+  // «قمر صناعي»: the real ground (mountains, farms, buildings) under the roads and the pins
+  const [satOn, setSatOn] = useState(() => {
+    try {
+      return localStorage.getItem("dahiah:map-sat") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const satRef = useRef<L.TileLayer | null>(null);
+  const satCfgRef = useRef<{ url: string; attribution: string; maxNativeZoom: number; sharp: boolean } | null>(null);
+  const [satReady, setSatReady] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const fallback = {
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
+      attribution: 'Sentinel-2 cloudless – <a href="https://s2maps.eu" target="_blank" rel="noreferrer">s2maps.eu</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
+      maxNativeZoom: 15,
+      sharp: false,
+    };
+    fetch("/api/map-config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => {
+        if (!alive) return;
+        satCfgRef.current = c?.satellite?.url ? c.satellite : fallback;
+        setSatReady((n) => n + 1);
+      })
+      .catch(() => {
+        if (!alive) return;
+        satCfgRef.current = fallback;
+        setSatReady((n) => n + 1);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    const map = mapRef.current, cfg = satCfgRef.current;
+    if (!map || !cfg) return;
+    if (satOn) {
+      satRef.current ||= L.tileLayer(cfg.url, { pane: "qm-sat", maxZoom: 19, maxNativeZoom: cfg.maxNativeZoom, attribution: cfg.attribution, className: "qm-sat-tiles" });
+      if (!map.hasLayer(satRef.current)) satRef.current.addTo(map);
+      if (terrainRef.current && map.hasLayer(terrainRef.current)) terrainRef.current.remove();
+    } else {
+      if (satRef.current && map.hasLayer(satRef.current)) satRef.current.remove();
+      if (terrainOn && terrainRef.current && !map.hasLayer(terrainRef.current)) terrainRef.current.addTo(map);
+    }
+    rootRef.current?.classList.toggle("qm-sat-on", satOn);
+    // roads see-through over the photo (hybrid), solid on the drawn map
+    for (const [pl] of L_.current.fills) pl.setStyle({ opacity: satOn ? 0.55 : 1 });
+    for (const [pl] of L_.current.edges) pl.setStyle({ opacity: satOn ? 0.35 : 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satOn, satReady, status]);
   useEffect(() => {
     const map = mapRef.current, t = terrainRef.current;
     if (!map || !t) return;
-    if (terrainOn && !map.hasLayer(t)) t.addTo(map);
+    if (terrainOn && !satOn && !map.hasLayer(t)) t.addTo(map);
     if (!terrainOn && map.hasLayer(t)) t.remove();
   }, [terrainOn]);
   const placesRef = useRef<Map<string, Place>>(new Map());
@@ -200,11 +252,18 @@ export default function QasabMap({
     lp.style.pointerEvents = "none";
     mapRef.current = map;
     const layers = L_.current;
+    map.createPane("qm-sat").style.zIndex = "300";
     const tp = map.createPane("qm-terrain");
     tp.style.zIndex = "320";
     tp.style.pointerEvents = "none";
     terrainRef.current = terrainLayer(night);
-    if (terrainOnRef.current) terrainRef.current.addTo(map);
+    let satSaved = false;
+    try {
+      satSaved = localStorage.getItem("dahiah:map-sat") === "1";
+    } catch {
+      /* private mode */
+    }
+    if (terrainOnRef.current && !satSaved) terrainRef.current.addTo(map);
     layers.area = L.svg({ pane: "qm-area" });
     layers.routeR = L.svg({ pane: "qm-route", padding: 0.6 });
     map.on("dragstart", () => {
@@ -999,6 +1058,25 @@ export default function QasabMap({
         </div>
         <button
           type="button"
+          className={`qm-layer${satOn ? " qm-layer-on" : ""}`}
+          onClick={() => {
+            const v = !satOn;
+            setSatOn(v);
+            try {
+              localStorage.setItem("dahiah:map-sat", v ? "1" : "0");
+            } catch {
+              /* private mode */
+            }
+          }}
+          aria-pressed={satOn}
+          title={en ? "Satellite view" : "عرض القمر الصناعي"}
+        >
+          <span className="qm-layer-thumb" aria-hidden="true" />
+          {satOn ? (en ? "Map" : "الخريطة") : en ? "Satellite" : "قمر صناعي"}
+        </button>
+        {!satOn && (
+        <button
+          type="button"
           className={`qm-fab qm-fab-terrain${terrainOn ? " qm-fab-pick" : ""}`}
           onClick={() => {
             const v = !terrainOn;
@@ -1015,6 +1093,7 @@ export default function QasabMap({
         >
           <Mountain className="qm-i" />
         </button>
+        )}
         <button
           type="button"
           className={`qm-fab${follow ? " qm-fab-on" : ""}${route && !follow ? " qm-fab-call" : ""}`}

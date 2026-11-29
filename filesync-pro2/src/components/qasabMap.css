@@ -733,3 +733,44 @@
 .qm-navbar-text b { font-size: 22px; font-weight: 700; }
 .qm-navbar-text span { font-size: 15px; font-weight: 700; }
 .qm-navbar-text small { font-size: 12.5px; color: #d5f0f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ───────── «قمر صناعي» (satellite) ───────── */
+.qm-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 64px;
+  padding: 4px 4px 5px;
+  border-radius: 16px;
+  background: var(--qm-panel);
+  border: 1px solid var(--qm-line);
+  box-shadow: var(--qm-shadow);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--qm-ink);
+  transition: transform 150ms ease;
+}
+.qm-layer:active { transform: scale(0.94); }
+.qm-layer-thumb {
+  display: block;
+  width: 54px;
+  height: 40px;
+  border-radius: 11px;
+  background:
+    radial-gradient(circle at 30% 35%, #c9b48d 0 18%, transparent 19%),
+    radial-gradient(circle at 70% 70%, #6f8f4e 0 16%, transparent 17%),
+    linear-gradient(135deg, #8d7a5c, #b49a72 45%, #6e5b42);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.qm-layer-on .qm-layer-thumb {
+  background:
+    linear-gradient(90deg, transparent 46%, #fffaf2 46% 54%, transparent 54%),
+    linear-gradient(0deg, transparent 46%, #f7d3a6 46% 54%, transparent 54%),
+    #efe3d3;
+}
+.qm-sat-on .qm-map.leaflet-container { background-color: #6e5b42; }
+.qm-sat-on .qm-map::before { opacity: 0; }
+.qm-sat-on .qm-road-label span { color: #fff; text-shadow: 0 0 2px #1d120c, 0 0 3px #1d120c, 0 0 5px #1d120c; }
+.qm-sat-on .qm-pin-label { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }

@@ -102,6 +102,22 @@ export const warmQasabMap = () => loadMap().then(() => undefined);
 
 export const qasabMapRouter = Router();
 
+// «قمر صناعي» in the map (owner, 29 Nov: «التضاريس الجبال وكل شيء اشوفه مثل المباني»). By default the
+// open Sentinel-2 cloudless 2016 mosaic (EOX, CC BY 4.0: mountains, farms, the town, ~10 m a pixel); with
+// MAP_SATELLITE_URL set (a provider's tile URL with its key, e.g. MapTiler / Esri / Mapbox) the sharp kind.
+qasabMapRouter.get("/map-config", (_req: Request, res: Response) => {
+  const url = (process.env.MAP_SATELLITE_URL || "").trim();
+  const satellite = /^https:\/\/[^\s]+\{z\}[^\s]*$/.test(url)
+    ? { url, attribution: (process.env.MAP_SATELLITE_ATTR || "Satellite imagery").slice(0, 300), maxNativeZoom: 19, sharp: true }
+    : {
+        url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
+        attribution: 'Sentinel-2 cloudless – <a href="https://s2maps.eu" target="_blank" rel="noreferrer">s2maps.eu</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
+        maxNativeZoom: 15,
+        sharp: false,
+      };
+  res.set("Cache-Control", "public, max-age=600").json({ satellite });
+});
+
 qasabMapRouter.get("/qasab-map", async (_req: Request, res: Response) => {
   try {
     const body = await loadMap();
