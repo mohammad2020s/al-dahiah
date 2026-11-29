@@ -2,11 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./qasabMap.css";
-import { Camera, Car, Footprints, LocateFixed, MessageCircle, Minus, Navigation, Plus, Star, Volume2, X } from "lucide-react";
+import {
+  ArrowUp, ArrowUpLeft, ArrowUpRight, Camera, Car, CornerUpLeft, CornerUpRight, Footprints, LocateFixed, MessageCircle, Minus, Mountain,
+  Navigation, Plus, RotateCw, Star, Volume2, VolumeX, X,
+} from "lucide-react";
 import type { Language } from "../i18n";
-import { AL_QASAB_CAFES } from "../../server/alQasabScope.ts";
-import { OVERPASS, QUERY, shapeOverpass, type LL, type MapData } from "../../server/qasabMapData.ts";
+import {
+  CAT, CATS, CURATED, ICON, OSM_CREDIT, RATED_KEY, ROUTER, TOWN, CENTER, bearing, bestRun, distToSeg, edgeW, esc, fetchT, fmtDist, fmtMin,
+  loadData, meters, num, pinHtml, readRated, roadW, terrainLayer, withOsm, xy,
+  drawRoads, type Cat, type LL, type MapData, type Mode, type Place,
+} from "./qasabMapCore";
 import { openNavigation } from "./NavigateSheet";
+import { LINES, NavVoice, announceAt, cumulative, parseSteps, phrase, spokenDistance, type NavStep } from "./qasabNav";
 
 // «خريطة القصب» (owner, 29 Nov): the guide's own drawn map of Al-Qasab. Roads, their names, the salt
 // pans and every fuel station, café and restaurant come from OpenStreetMap (credited on the map); the
@@ -14,351 +21,36 @@ import { openNavigation } from "./NavigateSheet";
 // place for its photos and its rating by Dahiah visitors, «وصّلني» draws the way there from the
 // visitor's blue arrow, and on arrival a star rating pops up. Google Maps itself can't be copied.
 
-type Cat = "salt" | "cafe" | "food" | "fuel" | "sight";
-type Photo = { src: string; cap: string; capEn: string };
-type Place = {
-  id: string;
-  cat: Cat;
-  name: string;
-  nameEn: string;
-  lat: number;
-  lng: number;
-  about?: string;
-  aboutEn?: string;
-  photos?: Photo[];
-  featured?: boolean;
-  /** How close counts as «وصلت» (metres) */
-  radius?: number;
-  osm?: boolean;
-};
 type Pos = { lat: number; lng: number; acc: number; speed: number | null; heading: number | null };
-type Mode = "car" | "foot";
-type RouteState = { place: Place; mode: Mode; line: LL[]; dist: number; dur: number; approx?: boolean; left: number; eta: number };
-
-// ── icons drawn inside the pins (24×24, stroke) ──
-const SVG = (d: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const ICON: Record<Cat, string> = {
-  salt: SVG('<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18"/><path d="M12 21 8.5 9 12 3l3.5 6z"/>'),
-  cafe: SVG('<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 2.5c-.8 1 .8 2 0 3M12 2.5c-.8 1 .8 2 0 3"/>'),
-  food: SVG('<path d="M4 2v6a3 3 0 0 0 3 3v11"/><path d="M10 2v6a3 3 0 0 1-3 3"/><path d="M7 2v5"/><path d="M19 15V2a4 4 0 0 0-4 4v7c0 1.1.9 2 2 2h2zm0 0v7"/>'),
-  fuel: SVG('<path d="M4 22V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v17"/><path d="M3 22h12"/><path d="M4 10h10"/><path d="M14 13h2a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 3 0V9l-3-3"/>'),
-  sight: SVG('<path d="M4 21h16"/><path d="M6 21V10h12v11"/><path d="m5 10 1.75-3.5L8.5 10l1.75-3.5L12 10l1.75-3.5L15.5 10l1.75-3.5L19 10"/><path d="M10.5 21v-4a1.5 1.5 0 0 1 3 0v4"/>'),
+type RouteState = {
+  place: Place;
+  mode: Mode;
+  line: LL[];
+  cum: number[];
+  steps: NavStep[];
+  dist: number;
+  dur: number;
+  approx?: boolean;
+  left: number;
+  eta: number;
+  /** the next manoeuvre and how far along the road it is */
+  next?: { i: number; d: number };
+  at: number;
 };
-const CATS: { id: Cat; ar: string; en: string; one: string; oneEn: string; color: string }[] = [
-  { id: "salt", ar: "الممالح", en: "Salt pans", one: "مملحة", oneEn: "Salt pan", color: "#2f7f8c" },
-  { id: "cafe", ar: "القهاوي", en: "Cafés", one: "مقهى", oneEn: "Café", color: "#8c4229" },
-  { id: "food", ar: "المطاعم", en: "Food", one: "مطعم", oneEn: "Restaurant", color: "#c2410c" },
-  { id: "fuel", ar: "المحطات", en: "Fuel", one: "محطة وقود", oneEn: "Fuel station", color: "#56636f" },
-  { id: "sight", ar: "المعالم", en: "Sights", one: "معلم", oneEn: "Landmark", color: "#a5492a" },
-];
-const CAT = Object.fromEntries(CATS.map((c) => [c.id, c])) as Record<Cat, (typeof CATS)[number]>;
-
-// ── the guide's own places ──
-const ph = (f: string, cap: string, capEn: string): Photo => ({ src: `/images/places/${f}.jpg`, cap, capEn });
-const CAFE_EN: Record<string, string> = { bdor_coffee: "Bdor Coffee", art_coffee: "Art Coffee", shahi_nagea: "Shahi Nagea (tea)", diwaniyat_al_manie: "Diwaniyat Al-Manie" };
-const CAFES: Place[] = AL_QASAB_CAFES.map((c) => ({
-  id: c.id,
-  cat: /ديوانية/.test(c.name) ? "sight" : "cafe",
-  name: c.name,
-  nameEn: CAFE_EN[c.id] || c.name,
-  lat: c.coordinates.lat,
-  lng: c.coordinates.lng,
-  about: c.description,
-  aboutEn: /ديوانية/.test(c.name) ? "A heritage diwaniya in the old village." : "A café inside the heritage village, open all year.",
-  radius: 35,
-}));
-const CURATED: Place[] = [
-  {
-    id: "muqhim_pan",
-    cat: "salt",
-    featured: true,
-    name: "مملحة المقحم النموذجية",
-    nameEn: "Al-Muqhim Model Salt Pan",
-    lat: 25.260929,
-    lng: 45.548462,
-    radius: 160,
-    about: "مملحة نموذجية مفتوحة للزوار: ممشى خشبي فوق أحواض الملح وأكواخ خوص، وكشك تشتري منه ملح القصب الطبيعي.",
-    aboutEn: "A model salt pan open to visitors: a wooden walkway over the salt basins, reed huts and a kiosk selling Al-Qasab's natural salt.",
-    photos: [
-      ph("muqhim-visitors-walkway", "زوار على الممشى الخشبي بين أكواخ الخوص", "Visitors on the wooden walkway between reed huts"),
-      ph("muqhim-wooden-bridge", "الجسر الخشبي وأحواض الملح في الفجر", "The wooden bridge over the salt basins at dawn"),
-      ph("muqhim-entrance-stone", "الصخرة عند المدخل وأحواض المملحة", "The stone at the entrance, with the basins"),
-      ph("muqhim-salt-booth", "كشك الملح الطبيعي", "The natural salt kiosk"),
-      ph("muqhim-sign-new", "لوحة المملحة والأكواخ خلفها", "The salt pan's sign with the huts behind"),
-    ],
-  },
-  {
-    id: "salt_flat",
-    cat: "salt",
-    featured: true,
-    name: "مملحة القصب (الجفار)",
-    nameEn: "Al-Qasab salt pans (Al-Jifar)",
-    lat: 25.2476596,
-    lng: 45.5482554,
-    radius: 320,
-    about: "ممالح القصب الأصلية: أحواض يتبخّر فيها الماء المالح ويطلع منها ملح القصب من مئات السنين.",
-    aboutEn: "Al-Qasab's original salt pans: basins where brine evaporates into the salt the town has made for centuries.",
-    photos: [
-      ph("mamlaha-harvest", "أكوام الملح الأبيض جنب الأحواض وقت الاستخراج", "White salt heaps by the basins at harvest"),
-      ph("mamlaha-basins", "أحواض التبخير في الممالح", "Evaporation basins"),
-      ph("mamlaha-crystal-pool", "بلورات الملح في حوض الماء المالح", "Salt crystals in a brine pool"),
-      ph("mamlaha-salt-heaps", "صف أكوام الملح على امتداد الممالح", "Rows of salt heaps along the pans"),
-      ph("mamlaha-green-pool", "حوض ماء مالح صافي وعلى حافته قشرة الملح", "A clear brine pool rimmed with salt"),
-      ph("mamlaha-salt-hill", "تلّة ملح على طرف حوض التبخير", "A hill of salt at a basin's edge"),
-    ],
-  },
-  ...CAFES,
-  {
-    id: "heritage_village",
-    cat: "sight",
-    featured: true,
-    name: "القرية التراثية",
-    nameEn: "Heritage village",
-    lat: 25.2987325,
-    lng: 45.5050328,
-    radius: 120,
-    about: "الديرة القديمة: بيوت طين وأزقة مسقوفة بالخشب والجريد، وفيها المقاهي والدكاكين.",
-    aboutEn: "The old town: mud houses and lanes roofed with wood and palm fronds, with its cafés and shops.",
-    photos: [
-      ph("village-gate-season", "بوابة القرية التراثية بأبراجها", "The village gate and its towers"),
-      ph("village-corridor", "ممر مسقوف بالخشب والجريد", "A lane roofed with wood and palm fronds"),
-    ],
-  },
-  {
-    id: "ibn_zahim_palace",
-    cat: "sight",
-    name: "قصر الشيخ عبدالله بن زاحم",
-    nameEn: "Sheikh Abdullah bin Zahim palace",
-    lat: 25.298999,
-    lng: 45.5072916,
-    radius: 60,
-    about: "قصر طيني جنب الجامع، فيه مجالس نجدية ووثائق وصور من تاريخ الدولة.",
-    aboutEn: "A mud palace by the mosque, with Najdi majlises and documents and photos from the state's history.",
-    photos: [
-      ph("zahim-entrance", "مدخل القصر واللوحة التعريفية", "The palace entrance and its sign"),
-      ph("zahim-reception-hall", "مجلس الاستقبال بسقفه الخشبي", "The reception hall with its wooden ceiling"),
-      ph("zahim-hall-columns", "القاعة بأعمدتها البيضاء", "The hall with its white columns"),
-      ph("zahim-majlis-carpets", "مجلس نجدي مفروش بالسجاد", "A carpeted Najdi majlis"),
-    ],
-  },
-  {
-    id: "obaidi_souq",
-    cat: "sight",
-    name: "سوق العبيدي",
-    nameEn: "Souq Al-Obaidi",
-    lat: 25.2991872,
-    lng: 45.5063997,
-    radius: 60,
-    about: "من أقدم أسواق نجد، دكاكين بأعمدة بيضاء وأبواب خشبية.",
-    aboutEn: "One of Najd's oldest markets: shops with white pillars and wooden doors.",
-    photos: [
-      ph("souq-street", "دكاكين سوق العبيدي", "The shops of Souq Al-Obaidi"),
-      ph("souq-mud-house", "بيت طيني بزخارفه النجدية", "A mud house with Najdi decoration"),
-      ph("souq-gate", "بوابة طينية عند السوق", "A mud gate by the souq"),
-    ],
-  },
-  {
-    id: "rashid_house",
-    cat: "sight",
-    name: "منزل الراشد التراثي",
-    nameEn: "Al-Rashid heritage house",
-    lat: 25.2978335,
-    lng: 45.5067437,
-    radius: 50,
-    about: "منزل مبني على السور القديم ويضم أحد أبراجه، دورين فيها ١٤ غرفة.",
-    aboutEn: "A house built on the old town wall, taking in one of its towers: two floors, 14 rooms.",
-    photos: [ph("rashid-sign", "لوحة بيت الراشد للتراث", "The Al-Rashid house sign"), ph("rashid-wall-towers", "السور الطيني وأبراجه", "The mud wall and its towers")],
-  },
-  {
-    id: "marqab",
-    cat: "sight",
-    name: "مرقب القصب",
-    nameEn: "Al-Qasab watchtower",
-    lat: 25.303187,
-    lng: 45.509456,
-    radius: 50,
-    about: "برج مراقبة طيني قديم كانوا يراقبون منه البلدة وما حولها.",
-    aboutEn: "An old mud watchtower that once guarded the town.",
-  },
-  {
-    id: "sabkha",
-    cat: "sight",
-    name: "صبخة القصب",
-    nameEn: "Al-Qasab Sabkha",
-    lat: 25.2664295,
-    lng: 45.5109836,
-    radius: 300,
-    about: "أرض مفتوحة جنوب البلدة يجلسون فيها الناس بالليل للقهوة وتأمّل النجوم، وجوّها أبرد في الصيف.",
-    aboutEn: "An open plain south of town where people sit at night for coffee and stars; it stays cooler in summer.",
-    photos: [ph("sabkha-night", "جلسة ليلية على أرض الصبخة", "A night sitting on the Sabkha"), ph("sabkha-pink-lake", "ماء الصبخة الوردي", "The Sabkha's pink water")],
-  },
-  {
-    id: "king_salman_park",
-    cat: "sight",
-    name: "حديقة الملك سلمان",
-    nameEn: "King Salman Park",
-    lat: 25.3037518,
-    lng: 45.5331749,
-    radius: 120,
-    about: "حديقة البلدة الكبيرة للعوائل والأطفال.",
-    aboutEn: "The town's big park for families and children.",
-  },
-  {
-    id: "birds_museum",
-    cat: "sight",
-    name: "متحف ومحمية طيور الوشم",
-    nameEn: "Al-Washm bird museum and reserve",
-    lat: 25.2546554,
-    lng: 45.4738085,
-    radius: 120,
-    about: "متحف ومحمية لطيور منطقة الوشم.",
-    aboutEn: "A museum and reserve for the birds of Al-Washm.",
-  },
-];
-
-const TOWN: L.LatLngBoundsExpression = [
-  [25.2455, 45.5015],
-  [25.3055, 45.5525],
-];
-const CENTER: L.LatLngExpression = [25.2775, 45.524];
-const ROUTER = (m: Mode) => `https://routing.openstreetmap.de/routed-${m}/route/v1/${m === "car" ? "driving" : "foot"}`;
-const OSM_CREDIT = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
-const RATED_KEY = "dahiah:map-rated";
-
-// ── small helpers ──
-function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const R = 6371000;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const s = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
-}
-const KX = 111320 * Math.cos((25.28 * Math.PI) / 180);
-const KY = 110540;
-const xy = (p: LL) => [p[1] * KX, p[0] * KY] as const;
-function distToSeg(p: LL, a: LL, b: LL) {
-  const [px, py] = xy(p), [ax, ay] = xy(a), [bx, by] = xy(b);
-  const dx = bx - ax, dy = by - ay;
-  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-const bearing = (a: LL, b: LL) => {
-  const [ax, ay] = xy(a), [bx, by] = xy(b);
-  return ((Math.atan2(bx - ax, by - ay) * 180) / Math.PI + 360) % 360;
-};
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const num = (n: number, en: boolean, d = 0) => n.toLocaleString(en ? "en-US" : "ar-SA", { maximumFractionDigits: d, minimumFractionDigits: d });
-function fmtDist(m: number, en: boolean) {
-  if (m < 950) return en ? `${num(Math.max(10, Math.round(m / 10) * 10), en)} m` : `${num(Math.max(10, Math.round(m / 10) * 10), en)} م`;
-  const km = m / 1000;
-  return en ? `${num(km, en, km < 10 ? 1 : 0)} km` : `${num(km, en, km < 10 ? 1 : 0)} كم`;
-}
-function fmtMin(s: number, en: boolean) {
-  const m = Math.max(1, Math.round(s / 60));
-  if (m < 60) return en ? `${num(m, en)} min` : m === 1 ? "دقيقة" : m === 2 ? "دقيقتين" : `${num(m, en)} ${m <= 10 ? "دقايق" : "دقيقة"}`;
-  const h = Math.floor(m / 60), r = m % 60;
-  return en ? `${h} h ${r ? `${r} min` : ""}` : `${num(h, en)} ساعة${r ? ` و${num(r, en)} د` : ""}`;
-}
-async function fetchT(url: string, init: RequestInit, ms: number) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    return await fetch(url, { ...init, signal: ctl.signal });
-  } finally {
-    clearTimeout(t);
-  }
-}
-const readRated = (): Record<string, number> => {
-  try {
-    return JSON.parse(localStorage.getItem(RATED_KEY) || "{}") || {};
-  } catch {
-    return {};
-  }
-};
-
-// The drawn map: from the site (saved copy of OpenStreetMap), else straight from OpenStreetMap
-let DATA: MapData | null = null;
-async function loadData(): Promise<MapData | null> {
-  if (DATA) return DATA;
-  try {
-    const r = await fetchT("/api/qasab-map", {}, 20000);
-    if (r.ok) {
-      const d = (await r.json()) as MapData;
-      if (d?.roads?.length > 20) return (DATA = d);
-    }
-  } catch {
-    /* next */
-  }
-  for (const url of OVERPASS.slice(0, 1)) {
-    try {
-      const r = await fetchT(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(QUERY()) }, 20000);
-      if (!r.ok) continue;
-      const d = shapeOverpass(await r.json());
-      if (d.roads.length > 20) return (DATA = d);
-    } catch {
-      /* next */
-    }
-  }
-  return null;
-}
-
-function withOsm(pois: MapData["pois"]): Place[] {
-  const out = [...CURATED];
-  for (const p of pois) {
-    if (CURATED.some((c) => (c.cat === p.t || c.name === p.n) && meters(c, p) < 60)) continue;
-    out.push({
-      id: p.id,
-      cat: p.t,
-      name: p.n,
-      nameEn: p.ne || (p.t === "fuel" ? "Fuel station" : p.n),
-      lat: p.lat,
-      lng: p.lng,
-      osm: true,
-      featured: /رغيف/.test(p.n),
-      radius: p.t === "fuel" ? 45 : 35,
-    });
-  }
-  return out;
-}
-
-// ── road drawing (canvas) ──
-const ROAD = {
-  day: { fill: ["#f7d3a6", "#fffaf2", "#fffdf9"], edge: ["#c99263", "#d8bd9b", "#e3d1bc"] },
-  night: { fill: ["#a26a43", "#5d4031", "#4a3329"], edge: ["#2e1c13", "#2b1a12", "#29180f"] },
-};
-const roadW = (k: number, z: number) => Math.max([1.8, 1.1, 0.5][k], Math.min([6.5, 4.6, 2.8][k] * Math.pow(1.5, z - 15), [30, 24, 18][k]));
-const edgeW = (k: number, z: number) => roadW(k, z) + (z >= 14 ? (k === 0 ? 2.6 : 2) : 1);
-
-type Label = { name: string; k: number; at: LL; a: LL; b: LL; deg: number; w: number; m: L.Marker };
-function bestRun(lines: LL[][]) {
-  let best: { a: LL; b: LL; len: number } | null = null;
-  for (const c of lines) {
-    let i0 = 0;
-    for (let i = 1; i < c.length; i++) {
-      const next = c[i + 1];
-      const bend = next ? Math.abs(((bearing(c[i], next) - bearing(c[i0], c[i]) + 540) % 360) - 180) : 999;
-      if (bend > 22) {
-        const [ax, ay] = xy(c[i0]), [bx, by] = xy(c[i]);
-        const len = Math.hypot(bx - ax, by - ay);
-        if (!best || len > best.len) best = { a: c[i0], b: c[i], len };
-        i0 = i;
-      }
-    }
-  }
-  return best;
-}
 
 // ═══════════════════════════════════════════════════════════════════════
 export default function QasabMap({
   language = "ar",
   focus,
+  go,
   origin,
   onClose,
   onAsk,
 }: {
   language?: Language;
   focus?: string;
+  /** start the way to `focus` at once */
+  go?: boolean;
   origin?: { x: number; y: number } | null;
   onClose: () => void;
   onAsk?: (q: string) => void;
@@ -408,6 +100,34 @@ export default function QasabMap({
   const meAnimRef = useRef(0);
   const dragAtRef = useRef(0);
   const focusedRef = useRef(false);
+  const terrainRef = useRef<L.GridLayer | null>(null);
+  const terrainOnRef = useRef(true);
+  const voiceRef = useRef<NavVoice | null>(null);
+  voiceRef.current ||= new NavVoice(en);
+  const spokenRef = useRef<Set<string>>(new Set());
+  const userIdxRef = useRef(0);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem("dahiah:map-muted") === "1";
+    } catch {
+      return false;
+    }
+  });
+  voiceRef.current.muted = muted;
+  const [terrainOn, setTerrainOn] = useState(() => {
+    try {
+      return localStorage.getItem("dahiah:map-terrain") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  terrainOnRef.current = terrainOn;
+  useEffect(() => {
+    const map = mapRef.current, t = terrainRef.current;
+    if (!map || !t) return;
+    if (terrainOn && !map.hasLayer(t)) t.addTo(map);
+    if (!terrainOn && map.hasLayer(t)) t.remove();
+  }, [terrainOn]);
   const placesRef = useRef<Map<string, Place>>(new Map());
   const filterRef = useRef<"all" | Cat>("all");
   routeRef.current = route;
@@ -480,6 +200,11 @@ export default function QasabMap({
     lp.style.pointerEvents = "none";
     mapRef.current = map;
     const layers = L_.current;
+    const tp = map.createPane("qm-terrain");
+    tp.style.zIndex = "320";
+    tp.style.pointerEvents = "none";
+    terrainRef.current = terrainLayer(night);
+    if (terrainOnRef.current) terrainRef.current.addTo(map);
     layers.area = L.svg({ pane: "qm-area" });
     layers.routeR = L.svg({ pane: "qm-route", padding: 0.6 });
     map.on("dragstart", () => {
@@ -533,15 +258,10 @@ export default function QasabMap({
   }, []);
 
   function drawVector(map: L.Map, data: MapData, night: boolean) {
-    const pal = night ? ROAD.night : ROAD.day;
-    const renderer = L.canvas({ pane: "qm-roads", padding: 0.5 });
-    const z = map.getZoom();
     const layers = L_.current;
-    const order = [...data.roads].sort((a, b) => b.k - a.k); // streets under the main roads
-    const opts = (color: string, weight: number) => ({ renderer, color, weight, opacity: 1, lineCap: "round" as const, lineJoin: "round" as const, interactive: false, smoothFactor: 0.6 });
-    for (const r of order) layers.edges.push([L.polyline(r.c, opts(pal.edge[r.k], edgeW(r.k, z))).addTo(map), r.k]);
-    for (const r of order) layers.fills.push([L.polyline(r.c, opts(pal.fill[r.k], roadW(r.k, z))).addTo(map), r.k]);
-    (renderer as unknown as { _container?: HTMLElement })._container?.classList.add("qm-fade-in");
+    const roads = drawRoads(map, data, night);
+    layers.edges = roads.edges;
+    layers.fills = roads.fills;
     for (const ring of data.water) L.polygon(ring, { renderer: layers.area, className: "qm-water-area", interactive: false }).addTo(map);
     for (const ring of data.salt) L.polygon(ring, { renderer: layers.area, className: "qm-salt-area", interactive: false }).addTo(map);
 
@@ -692,7 +412,7 @@ export default function QasabMap({
       const f = places.find((p) => p.id === focus);
       if (f) {
         focusedRef.current = true;
-        setTimeout(() => select(f), 500);
+        setTimeout(() => (go ? void startRoute(f) : select(f)), 500);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -924,15 +644,41 @@ export default function QasabMap({
     let off = Infinity, idx = 0;
     for (let i = 0; i < r.line.length - 1; i++) {
       const d = distToSeg(here, r.line[i], r.line[i + 1]);
-      if (d < off) ((off = d), (idx = i));
+      // ties go to the segment further along (the road can double back on itself)
+      if (d < off - 0.5 || (Math.abs(d - off) <= 0.5 && i >= userIdxRef.current)) ((off = d), (idx = i));
     }
     if (off > 50 + Math.min(pos.acc, 60) && Date.now() - lastFetchRef.current > 12000) {
       void startRoute(r.place, r.mode, true);
       return;
     }
-    let left = meters(pos, { lat: r.line[idx + 1]?.[0] ?? r.place.lat, lng: r.line[idx + 1]?.[1] ?? r.place.lng });
-    for (let i = idx + 1; i < r.line.length - 1; i++) left += meters({ lat: r.line[i][0], lng: r.line[i][1] }, { lat: r.line[i + 1][0], lng: r.line[i + 1][1] });
-    setRoute((cur) => (cur ? { ...cur, left, eta: cur.dist > 0 ? (cur.dur * left) / cur.dist : cur.eta } : cur));
+    userIdxRef.current = idx;
+    const total = r.cum[r.cum.length - 1] || 0;
+    const along = r.cum[idx] + meters(pos, { lat: r.line[idx][0], lng: r.line[idx][1] });
+    const left = Math.max(0, total - along);
+    // the next manoeuvre, and the Dahiah saying it (early with the distance, then right at it)
+    const ni = r.steps.findIndex((st) => r.cum[st.idx] > along + 5);
+    let next: RouteState["next"];
+    if (ni >= 0) {
+      const st = r.steps[ni];
+      const d = r.cum[st.idx] - along;
+      next = { i: ni, d };
+      const when = announceAt(r.mode);
+      const v = voiceRef.current!;
+      if (d <= when.far && d > when.near + 20 && !spokenRef.current.has(`${ni}f`)) {
+        spokenRef.current.add(`${ni}f`);
+        v.say(LINES.far(st, spokenDistance(when.far, en).text, en));
+      } else if (d <= when.near && !spokenRef.current.has(`${ni}n`)) {
+        spokenRef.current.add(`${ni}n`);
+        spokenRef.current.add(`${ni}f`);
+        v.say(LINES.near(st, en));
+      }
+      // the next few phrases, fetched before they are needed
+      for (const s2 of r.steps.slice(ni, ni + 3)) {
+        v.prefetch(LINES.far(s2, spokenDistance(when.far, en).text, en));
+        v.prefetch(LINES.near(s2, en));
+      }
+    }
+    setRoute((cur) => (cur ? { ...cur, left, next, eta: cur.dist > 0 ? (cur.dur * left) / cur.dist : cur.eta } : cur));
     if (followRef.current) map.panTo(here, { animate: true, duration: 0.8 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos]);
@@ -1015,13 +761,15 @@ export default function QasabMap({
     lastFetchRef.current = Date.now();
     if (!silent) setRouting(true);
     let line: LL[] = [];
+    let osrmSteps: any[] = [];
     let dist = far, dur = far / (mode === "car" ? 8 : 1.3), approx = false;
     try {
-      const r = await fetchT(`${ROUTER(mode)}/${me.lng},${me.lat};${p.lng},${p.lat}?overview=full&geometries=geojson`, {}, 15000);
+      const r = await fetchT(`${ROUTER(mode)}/${me.lng},${me.lat};${p.lng},${p.lat}?overview=full&geometries=geojson&steps=true`, {}, 15000);
       const d = await r.json();
       const rt = d?.routes?.[0];
       if (!rt) throw new Error("no route");
       line = rt.geometry.coordinates.map((c: number[]) => [c[1], c[0]] as LL);
+      osrmSteps = rt.legs?.[0]?.steps || [];
       dist = rt.distance;
       dur = rt.duration;
     } catch {
@@ -1031,11 +779,24 @@ export default function QasabMap({
     if (line.length && meters({ lat: line[line.length - 1][0], lng: line[line.length - 1][1] }, p) > 15) line.push([p.lat, p.lng]);
     if (line.length && meters({ lat: line[0][0], lng: line[0][1] }, me) > 10) line.unshift([me.lat, me.lng]);
     setRouting(false);
-    const state: RouteState = { place: p, mode, line, dist, dur, approx, left: dist, eta: dur };
+    const cum = cumulative(line);
+    const steps = parseSteps(osrmSteps, line, cum);
+    const state: RouteState = { place: p, mode, line, cum, steps, dist, dur, approx, left: dist, eta: dur, at: Date.now() };
     routeRef.current = state;
+    userIdxRef.current = 0;
+    spokenRef.current = new Set();
     setRoute(state);
     drawRoute(line, p, !silent);
     turnMe();
+    // The Dahiah's voice: «يلا نمشي!» (or «عدّلت لك الطريق»), the first turns fetched ahead
+    const v = voiceRef.current!;
+    const when = announceAt(mode);
+    v.prefetch(LINES.arrive(en ? p.nameEn : p.name, en));
+    for (const st of steps.slice(0, 3)) {
+      v.prefetch(LINES.far(st, spokenDistance(when.far, en).text, en));
+      v.prefetch(LINES.near(st, en));
+    }
+    v.say(silent ? LINES.reroute(en) : LINES.start(en));
     if (!silent) {
       setSheetOut(true);
       setTimeout(() => {
@@ -1053,6 +814,7 @@ export default function QasabMap({
     }
   }
   function stopRoute() {
+    voiceRef.current?.stop();
     clearRoute();
     routeRef.current = null;
     setRoute(null);
@@ -1064,7 +826,9 @@ export default function QasabMap({
   }, [follow]);
 
   function arrive(p: Place) {
+    const wasRouting = !!routeRef.current;
     stopRoute();
+    if (wasRouting) voiceRef.current?.say(LINES.arrive(en ? p.nameEn : p.name, en));
     if (readRated()[p.id]) {
       say(en ? `You've arrived at ${p.nameEn} 🎉` : `وصلت ${p.name} 🎉`);
       return;
@@ -1141,7 +905,11 @@ export default function QasabMap({
         </button>
       </header>
 
-      <div className="qm-chips" role="toolbar" aria-label={en ? "Show" : "اعرض"}>
+      {route && !sel && route.next && (
+        <NavBanner step={route.steps[route.next.i]} dist={route.next.d} en={en} />
+      )}
+
+      <div className={`qm-chips${route && !sel ? " qm-chips-hide" : ""}`} role="toolbar" aria-label={en ? "Show" : "اعرض"}>
         <button type="button" className={`qm-chip${filter === "all" ? " qm-on" : ""}`} style={{ "--i": 0, "--c": "#7d3a22" } as React.CSSProperties} onClick={() => pickFilter("all")} aria-pressed={filter === "all"}>
           {en ? "All" : "الكل"}
         </button>
@@ -1231,6 +999,24 @@ export default function QasabMap({
         </div>
         <button
           type="button"
+          className={`qm-fab qm-fab-terrain${terrainOn ? " qm-fab-pick" : ""}`}
+          onClick={() => {
+            const v = !terrainOn;
+            setTerrainOn(v);
+            try {
+              localStorage.setItem("dahiah:map-terrain", v ? "1" : "0");
+            } catch {
+              /* private mode */
+            }
+          }}
+          aria-pressed={terrainOn}
+          aria-label={en ? "Terrain" : "التضاريس"}
+          title={en ? "Terrain" : "التضاريس"}
+        >
+          <Mountain className="qm-i" />
+        </button>
+        <button
+          type="button"
           className={`qm-fab${follow ? " qm-fab-on" : ""}${route && !follow ? " qm-fab-call" : ""}`}
           onClick={locate}
           aria-label={en ? "My location" : "موقعي"}
@@ -1251,7 +1037,10 @@ export default function QasabMap({
           rated={!!readRated()[sel.id]}
           busy={routing}
           onClose={closeSheet}
-          onGo={() => void startRoute(sel)}
+          onGo={() => {
+            voiceRef.current?.unlock();
+            void startRoute(sel);
+          }}
           onRate={() => setArrived(sel)}
           onAsk={
             onAsk && !sel.osm
@@ -1293,12 +1082,28 @@ export default function QasabMap({
             </button>
             <button
               type="button"
-              className="qm-mode"
-              onClick={() => openNavigation({ lat: route.place.lat, lng: route.place.lng, name: en ? route.place.nameEn : route.place.name })}
-              title={en ? "Turn-by-turn with voice" : "خطوة بخطوة بالصوت"}
+              className={`qm-mode${muted ? "" : " qm-voice-on"}`}
+              onClick={() => {
+                const m = !muted;
+                setMuted(m);
+                try {
+                  localStorage.setItem("dahiah:map-muted", m ? "1" : "0");
+                } catch {
+                  /* private mode */
+                }
+                if (m) voiceRef.current?.stop();
+                else {
+                  voiceRef.current!.muted = false;
+                  voiceRef.current?.unlock();
+                  const nx = route.next ? route.steps[route.next.i] : null;
+                  voiceRef.current?.say(nx ? LINES.far(nx, spokenDistance(announceAt(route.mode).far, en).text, en) : LINES.start(en));
+                }
+              }}
+              aria-pressed={!muted}
+              title={en ? "The Dahiah's voice guidance" : "صوت الداهية يوجّهك"}
             >
-              <Volume2 className="qm-i" />
-              {en ? "Voice" : "بالصوت"}
+              {muted ? <VolumeX className="qm-i" /> : <Volume2 className="qm-i" />}
+              {muted ? (en ? "Voice off" : "الصوت مقفل") : en ? "Voice on" : "الصوت شغّال"}
             </button>
           </div>
           {route.approx && <div className="qm-approx">{en ? "Approximate line (the route service didn't answer)." : "خط تقريبي (خدمة الطرق ما ردّت الحين)."}</div>}
@@ -1311,6 +1116,31 @@ export default function QasabMap({
 }
 
 // ═══════════════════════════ pieces ═══════════════════════════
+function TurnIcon({ s }: { s: NavStep }) {
+  if (/roundabout|rotary/.test(s.type)) return <RotateCw className="qm-turn-i" />;
+  const m = s.modifier || "";
+  if (m === "left" || m === "sharp left" || (s.type === "end of road" && /left/.test(m))) return <CornerUpLeft className="qm-turn-i" />;
+  if (m === "right" || m === "sharp right" || (s.type === "end of road" && /right/.test(m))) return <CornerUpRight className="qm-turn-i" />;
+  if (/left/.test(m)) return <ArrowUpLeft className="qm-turn-i" />;
+  if (/right/.test(m)) return <ArrowUpRight className="qm-turn-i" />;
+  return <ArrowUp className="qm-turn-i" />;
+}
+/** Google-style banner: the next turn, how far, and the road it leads onto */
+function NavBanner({ step, dist, en }: { step: NavStep; dist: number; en: boolean }) {
+  return (
+    <div className="qm-navbar" role="status" aria-live="polite">
+      <div className="qm-navbar-icon">
+        <TurnIcon s={step} />
+      </div>
+      <div className="qm-navbar-text">
+        <b>{fmtDist(dist, en)}</b>
+        <span>{phrase(step, en, false)}</span>
+        {step.name && <small>{en ? `onto ${step.name}` : `على ${step.name}`}</small>}
+      </div>
+    </div>
+  );
+}
+
 function Stars({ value, en }: { value: number; en: boolean }) {
   const five = [0, 1, 2, 3, 4];
   return (

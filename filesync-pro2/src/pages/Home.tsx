@@ -58,10 +58,11 @@ import { NearMe, openNearMe } from "../components/NearMe";
 import { VenueMap, VenueMapCard } from "../components/VenueMap";
 import { WelcomeGrandpa } from "../components/WelcomeGrandpa";
 import { MobileBar, FloatingCall } from "../components/MobileBar";
-import { QASAB_MAP_EVENT, type QasabMapOpen } from "../components/qasabMapOpen";
+import { QASAB_MAP_EVENT, openQasabMap, type QasabMapOpen } from "../components/qasabMapOpen";
 import { QasabMapBanner, QasabMapHeaderButton } from "../components/QasabMapButton";
 // «خريطة القصب» (roads drawn from OpenStreetMap) loads only when someone opens it
 const QasabMap = lazy(() => import("../components/QasabMap"));
+const QasabMapCard = lazy(() => import("../components/QasabMapCard"));
 import { DidYouKnow } from "../components/DidYouKnow";
 import { SaltPassport } from "../components/SaltPassport";
 import { Language, translations } from "../i18n";
@@ -224,6 +225,51 @@ const ALL_MAP_POINTS: MapPoint[] = [
 ];
 const CAFE_PIN_IDS = AL_QASAB_CAFES.map((c) => c.id);
 
+function CafeList({ places, language = "ar" }: { places: any[]; language?: Language }) {
+  const location = { places };
+  return (
+    <div className="card-contour -mt-2 mb-4 overflow-hidden rounded-3xl border border-[#e5d0b8] bg-white shadow-sm w-full">
+        <div className="bg-[#fbf7f2] p-3 sm:p-4">
+        <div className="space-y-2">
+          {location.places.map((place: any) => (
+            <div
+              key={place.id}
+              className="rounded-xl border border-[#e7d6c2] bg-white p-2.5 transition hover:shadow-xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-[#38261f]">{place.name}</span>
+                    {place.rating ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                        <Star className="size-2.5 fill-amber-500 text-amber-500" />
+                        {place.rating} / 5
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#5d4437]">{place.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) =>
+                    place.coordinates
+                      ? openQasabMap({ focus: place.id, go: true }, e)
+                      : window.open(place.directionsUrl, "_blank", "noopener")
+                  }
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#a5492a] px-2 py-1 text-[11px] font-bold text-white shadow-xs hover:bg-[#86391f]"
+                >
+                  <Navigation className="size-3" />
+                  <span>{language === "en" ? "Take me there" : "خذني له"}</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LocationMapCard({ location, language = "ar" }: { location: any; language?: Language }) {
   const isCafes = location.type === "cafes" || Boolean(location.places && location.places.length > 0);
   const activeCoordinates = location.coordinates || { lat: 25.2984, lng: 45.5073 };
@@ -251,6 +297,23 @@ function LocationMapCard({ location, language = "ar" }: { location: any; languag
     points.push({ id: "here", lat: activeCoordinates.lat, lng: activeCoordinates.lng, title: locationTitle });
     return { mapPoints: points, activeId: "here" };
   }, [servicePins, language, multiPin, allPlaces, location, activeCoordinates.lat, activeCoordinates.lng, locationTitle]);
+
+  // Places (one, the cafés, or all of them): the preview of «خريطة القصب» with «افتح الخريطة» / «وصّلني»
+  if (!servicePins) {
+    const single = !(multiPin || allPlaces) && !(isCafes && !location.coordinates);
+    return (
+      <>
+        <Suspense fallback={<div className="my-4 h-[290px] w-full animate-pulse rounded-3xl bg-[#efe3d3]" />}>
+          <QasabMapCard
+            en={language === "en"}
+            target={single ? { mapId: location.mapId || location.id, name: locationTitle, lat: activeCoordinates.lat, lng: activeCoordinates.lng } : null}
+            show={allPlaces ? "all" : single ? undefined : "cafe"}
+          />
+        </Suspense>
+        {isCafes && multiPin && location.places && <CafeList places={location.places} language={language} />}
+      </>
+    );
+  }
 
   return (
     <div className="card-contour my-4 overflow-hidden rounded-3xl border border-[#e5d0b8] bg-white shadow-lg shadow-gray-200/50 w-full">
@@ -300,45 +363,6 @@ function LocationMapCard({ location, language = "ar" }: { location: any; languag
         </div>
       )}
 
-      {isCafes && location.places && (
-        <div className="border-t border-[#ebddcc] bg-[#fbf7f2] p-3 sm:p-4">
-          <div className="space-y-2">
-            {location.places.map((place: any) => (
-              <div
-                key={place.id}
-                className="rounded-xl border border-[#e7d6c2] bg-white p-2.5 transition hover:shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-[#38261f]">{place.name}</span>
-                      {place.rating ? (
-                        <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-800">
-                          <Star className="size-2.5 fill-amber-500 text-amber-500" />
-                          {place.rating} / 5
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-[11px] text-[#5d4437]">{place.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      place.coordinates
-                        ? openNavigation({ lat: place.coordinates.lat, lng: place.coordinates.lng, name: place.name })
-                        : window.open(place.directionsUrl, "_blank", "noopener")
-                    }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#a5492a] px-2 py-1 text-[11px] font-bold text-white shadow-xs hover:bg-[#86391f]"
-                  >
-                    <Navigation className="size-3" />
-                    <span>{language === "en" ? "Take me there" : "خذني له"}</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -550,7 +574,7 @@ export default function Home() {
     window.addEventListener(QASAB_MAP_EVENT, on);
     try {
       const q = new URLSearchParams(location.search);
-      if (q.has("map")) setMapOpen({ focus: q.get("map") || undefined });
+      if (q.has("map")) setMapOpen({ focus: q.get("map") || undefined, go: q.has("go") });
     } catch {}
     return () => window.removeEventListener(QASAB_MAP_EVENT, on);
   }, []);
@@ -775,8 +799,10 @@ export default function Home() {
       {mapOpen && (
         <Suspense fallback={null}>
           <QasabMap
+            key={`${mapOpen.focus || ""}|${mapOpen.go ? 1 : 0}`}
             language={language}
             focus={mapOpen.focus}
+            go={mapOpen.go}
             origin={mapOpen.x != null && mapOpen.y != null ? { x: mapOpen.x, y: mapOpen.y } : null}
             onClose={() => setMapOpen(null)}
             onAsk={(q) => {

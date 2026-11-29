@@ -6,9 +6,11 @@
 import { Router, type Request, type Response } from "express";
 import { getD1, getStore } from "./store.ts";
 import { createLimiter, clientIp } from "./rateLimit.ts";
+import { MAP_CATS, matchMapPlace, normalizeAr, wantsDirections } from "./qasabPlaces.ts";
+import { isLocationQuestion } from "./alQasabScope.ts";
 
 const CACHE_H = "map:osm";
-const CACHE_K = "v1";
+const CACHE_K = "v2"; // v2: the wide area's main roads too
 const MAX_AGE = 7 * 24 * 3600_000;
 
 import { shapeOverpass, OVERPASS, QUERY, type MapData } from "./qasabMapData.ts";
@@ -18,7 +20,7 @@ async function fetchOverpass(): Promise<MapData> {
   for (const url of OVERPASS) {
     try {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 40_000);
+      const timer = setTimeout(() => ctl.abort(), 60_000);
       const r = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "al-dahiah.com (Al-Qasab guide map)" },
@@ -39,7 +41,8 @@ async function fetchOverpass(): Promise<MapData> {
 
 let memo: { at: number; body: string } | null = null;
 let inflight: Promise<string> | null = null;
-const CACHE_AT = "v1:at"; // when the saved copy was fetched (kept apart, so checking it needs no parsing)
+const CACHE_AT = "v2:at"; // when the saved copy was fetched (kept apart, so checking it needs no parsing)
+const CACHE_POIS = "v2:pois"; // the stations, cafés and restaurants alone (small: the chat reads it)
 
 async function loadMap(): Promise<string> {
   if (memo && Date.now() - memo.at < 3600_000) return memo.body;
@@ -61,18 +64,37 @@ async function loadMap(): Promise<string> {
       const body = JSON.stringify(data);
       try {
         await store?.command(["HSET", CACHE_H, CACHE_K, body]);
+        await store?.command(["HSET", CACHE_H, CACHE_POIS, JSON.stringify(data.pois)]);
         await store?.command(["HSET", CACHE_H, CACHE_AT, data.at]);
       } catch {}
       memo = { at: Date.now(), body };
       return body;
     } catch (e) {
       if (cachedBody) return cachedBody; // an old copy beats no map
+      try {
+        const v1 = String((await store?.command(["HGET", CACHE_H, "v1"])) || ""); // the copy from before the wide area
+        if (v1) return v1;
+      } catch {}
       throw e;
     } finally {
       inflight = null;
     }
   })();
   return inflight;
+}
+
+/** The stations, cafés and restaurants on the map (for the chat and the call), cached per isolate */
+let poisMemo: { at: number; pois: MapData["pois"] } | null = null;
+export async function mapPois(): Promise<MapData["pois"]> {
+  if (poisMemo && Date.now() - poisMemo.at < 3600_000) return poisMemo.pois;
+  try {
+    const raw = String((await getStore()?.command(["HGET", CACHE_H, CACHE_POIS])) || "");
+    const pois = raw ? (JSON.parse(raw) as MapData["pois"]) : [];
+    poisMemo = { at: Date.now(), pois };
+    return pois;
+  } catch {
+    return poisMemo?.pois || [];
+  }
 }
 
 /** The half-hourly cron keeps the saved copy fresh, so a visitor never waits for OpenStreetMap */
@@ -125,3 +147,49 @@ qasabMapRouter.post("/place-rating", async (req: Request, res: Response) => {
     .run();
   res.json({ ok: true });
 });
+
+// ───────── the chat and the call know the map ─────────
+
+const STATION_Q = /محط|بنزين|وقود|بترول|بنزينه|fuel|gas station|petrol/i;
+const FOOD_Q = /مطعم|مطاعم|اكل|أكل|غدا|عشا|فطور|مخبز|بوفيه|restaurant|food|bakery/i;
+
+/** The one place a «where is / take me to» question is about: the guide's own or one on the map */
+export async function mapLocationFor(text: string, lang: "ar" | "en") {
+  if (!wantsDirections(text) && !isLocationQuestion(text)) return null;
+  const p = matchMapPlace(text);
+  if (p) return { type: "place" as const, mapId: p.id, name: lang === "en" ? p.nameEn : p.name, coordinates: { lat: p.lat, lng: p.lng } };
+  const t = normalizeAr(text);
+  const pois = await mapPois();
+  let best: MapData["pois"][number] | null = null;
+  for (const poi of pois) {
+    const n = normalizeAr(poi.n).replace(/^(محطه|مطعم|مقهى|كوفي|قهوه|مخبز)\s+/, "");
+    if (n.length >= 4 && t.includes(n) && (!best || poi.n.length > best.n.length)) best = poi;
+  }
+  if (best) return { type: "place" as const, mapId: best.id, name: lang === "en" && best.ne ? best.ne : best.n, coordinates: { lat: best.lat, lng: best.lng } };
+  return null;
+}
+
+/** A few lines for the guide: what the map has, and the stations / restaurants when asked */
+export async function mapContextBlock(text: string, lang: "ar" | "en"): Promise<string> {
+  const lines: string[] = [];
+  lines.push(
+    lang === "en"
+      ? "AL-QASAB MAP (in the site): a «Map» button shows the guide's own map of Al-Qasab: salt pans, nature and parks, cafés, restaurants, every fuel station and the landmarks, with photos and visitors' star ratings. When the visitor asks you to take them somewhere or how to get there, say the map with the way is right under your answer: tapping «Take me there» draws the route from where they are and the Dahiah's voice guides them turn by turn. Don't list the turns yourself."
+      : "خريطة القصب (داخل الموقع): زر «الخريطة» يفتح خريطة الداهية للقصب: الممالح، والطبيعة والمتنزهات، والقهاوي، والمطاعم، وكل محطات الوقود، والمعالم، مع صورها وتقييم الزوار بالنجوم. إذا طلب الزائر توصله لمكان أو سأل كيف يروح له: قل له إن الخريطة والطريق تحت ردّك، يضغط «وصّلني» ويرسم له الطريق من مكانه وصوت الداهية يوجهه لفّة لفّة. لا تسرد اللفّات بنفسك."
+  );
+  const pois = await mapPois().catch(() => []);
+  const names = (t: string) => [...new Set(pois.filter((p) => p.t === t).map((p) => (lang === "en" && p.ne ? p.ne : p.n)))].slice(0, 12);
+  if (STATION_Q.test(text) && names("fuel").length) {
+    lines.push((lang === "en" ? "Fuel stations in Al-Qasab on the map: " : "محطات الوقود في القصب حسب الخريطة: ") + names("fuel").join("، ") + ".");
+  }
+  if (FOOD_Q.test(text) && names("food").length) {
+    lines.push((lang === "en" ? "Restaurants and bakeries in Al-Qasab on the map: " : "المطاعم والمخابز في القصب حسب الخريطة: ") + names("food").join("، ") + ".");
+  }
+  const loc = await mapLocationFor(text, lang).catch(() => null);
+  if (loc && loc.mapId.startsWith("osm:")) {
+    const poi = pois.find((p) => p.id === loc.mapId);
+    const kind = MAP_CATS.find((c) => c.id === poi?.t);
+    lines.push(lang === "en" ? `On the map: ${loc.name} (${kind?.oneEn || "place"}), its spot and the way there are under your answer.` : `في الخريطة: ${loc.name} (${kind?.one || "مكان"})، موقعه والطريق له تحت ردّك.`);
+  }
+  return lines.join("\n");
+}

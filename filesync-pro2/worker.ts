@@ -17,6 +17,7 @@ import { shotsRouter } from "./server/shots.ts";
 import { SHOTS_PAGE_HTML } from "./server/shotsPage.ts";
 import { surveyRouter } from "./server/survey.ts";
 import { qasabMapRouter, warmQasabMap } from "./server/qasabMap.ts";
+import { familiesRouter, FAMILIES_PAGE_HTML } from "./server/families.ts";
 import { SURVEY_PAGE_HTML } from "./server/surveyPage.ts";
 import { runCall, type Sock } from "./server/live-audio.ts";
 import { useD1, getStore } from "./server/store.ts";
@@ -75,6 +76,7 @@ app.use("/api", xNewsRouter);
 app.use("/api", shotsRouter);
 app.use("/api", surveyRouter);
 app.use("/api", qasabMapRouter);
+app.use("/api", familiesRouter);
 app.use("/api", apiRouter);
 const ownerPage = (html: string) => (_req: express.Request, res: express.Response) => {
   res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).send(html);
@@ -86,6 +88,7 @@ app.get("/inbox", ownerPage(INBOX_PAGE_HTML));
 app.get("/visitors", ownerPage(VISITORS_PAGE_HTML));
 app.get("/shots", ownerPage(SHOTS_PAGE_HTML));
 app.get("/survey", ownerPage(SURVEY_PAGE_HTML));
+app.get("/families-inbox", ownerPage(FAMILIES_PAGE_HTML));
 app.listen(3000);
 const expressHandler = httpServerHandler({ port: 3000 });
 
@@ -270,7 +273,11 @@ export default {
       return Response.redirect("https://al-dahiah.com" + url.pathname + url.search, 301);
     }
     if (url.hostname === "www.al-dahiah.com") return Response.redirect("https://al-dahiah.com" + url.pathname + url.search, 301);
-    const dynamic = url.pathname === "/live" || url.pathname.startsWith("/api/") || url.pathname === "/stats" || url.pathname === "/stamps" || url.pathname === "/teach" || url.pathname === "/inbox" || url.pathname === "/visitors" || url.pathname === "/shots" || url.pathname === "/survey";
+    // «الأسر المنتجة في مدينة الذهب الأبيض» on its own address: its page is the front page there
+    if (url.hostname.startsWith("usar.") && (url.pathname === "/" || url.pathname === "/index.html")) {
+      return env.ASSETS.fetch(new Request(new URL("/usar" + url.search, url).toString(), request));
+    }
+    const dynamic = url.pathname === "/live" || url.pathname.startsWith("/api/") || url.pathname === "/stats" || url.pathname === "/stamps" || url.pathname === "/teach" || url.pathname === "/inbox" || url.pathname === "/visitors" || url.pathname === "/shots" || url.pathname === "/survey" || url.pathname === "/families-inbox";
     if (!dynamic) return env.ASSETS.fetch(request);
 
     // Visit counter (one beacon per page load, from the page's own script)

@@ -19,12 +19,14 @@ const callSpelling = (text: string) =>
     .replace(MAMLAHA, (_m, pre: string, al: string | undefined, end: string) =>
       `${pre}${al ? (al.replace(/[\u064B-\u065F\u0670]/g, "") === "لل" ? "للمَمْلَحَ" : "المَمْلَحَ") : "مَمْلَحَ"}${end === "ت" ? "ت" : "ة"}`);
 import { PLACE_TOPICS } from "./alQasabKnowledge.ts";
+import { MAP_PLACES } from "./qasabPlaces.ts";
 import { voiceKeys, pauseVoice } from "./geminiFallback.ts";
 
 // The call's instructions (also used by the pronunciation lab). Pronunciation first (models follow
 // the start of the instructions most closely) and a reminder at the end.
 export function liveSystemInstruction(lang: "ar" | "en" = "ar"): string {
   const placeList = PLACE_TOPICS.map((t) => `${t.id} = ${t.titleAr} / ${t.titleEn}`).join("\n");
+  const mapPlaceList = MAP_PLACES.map((p) => `${p.id} = ${p.name} / ${p.nameEn}`).join("\n");
   // Arabic call: the whole brief in Arabic so the voice thinks, and speaks, in Najdi Arabic (the English
   // brief made it answer in English: «Welcome to Al-Qasab!»)
   const langLock =
@@ -46,6 +48,9 @@ VOICE CALL — SHOWING PLACES ON THE CALLER'S SCREEN:
 Whenever the caller asks about one of these Al-Qasab places, or you start explaining one, FIRST call the tool show_place with its id (their screen then shows its real photos, or an info card), THEN explain it like a tour guide in 2–4 short sentences from the guide knowledge, and offer to tell more. Call it once per place, not again while you keep talking about the same place.
 Places:
 ${placeList}
+
+TAKING THE CALLER SOMEWHERE (owner, 30 Nov): when the caller asks you to take them / guide them to a place, or how to get there (وصلني، ودني، خذني، دلني، كيف أروح، كيف أوصل، take me, how do I get to), FIRST call the tool show_map with that place's map id (a card of «خريطة القصب» with the place and a «افتح الخريطة ووصّلني» button appears on their screen), THEN say in one or two short sentences that the map is on their screen: when they tap the button the way is drawn from where they are and your own voice guides them turn by turn on the map. Never read out turns or street directions yourself. Map ids:
+${mapPlaceList}
 
 TICKETS (only while the season is on, until 28 Nov 2026; after it, just say the season has ended and there are no tickets): whenever the caller asks about tickets, booking, registering or entry to the Salt Season, FIRST call the tool show_tickets (a big «احجز تذكرتك» button appears under the photo on their screen, opening qasab-tickets.pages.dev), THEN say with excitement that entry is free and they just tap the ticket button under the photo on their screen.
 
@@ -232,6 +237,18 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
                 behavior: "NON_BLOCKING",
                 description: "Show the caller a «Book your ticket» button (qasab-tickets.pages.dev) under the photo on their call screen. Call it whenever they ask about tickets, booking, registering or entry.",
                 parameters: { type: "OBJECT", properties: {} },
+              },
+              {
+                name: "show_map",
+                behavior: "NON_BLOCKING",
+                description: "Show the caller a card of the Al-Qasab map with this place and a «Take me there» button (the site's map then draws the way and guides them by voice). Call it when they ask to be taken to a place or how to get there.",
+                parameters: {
+                  type: "OBJECT",
+                  properties: {
+                    place_id: { type: "STRING", enum: MAP_PLACES.map((p) => p.id), description: "Map id of the place" },
+                  },
+                  required: ["place_id"],
+                },
               },
               {
                 name: "show_place",
@@ -542,11 +559,11 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
           }
         }
         // show_place is non-blocking: answered here at once (silently), the page only shows the photos
-        if (text.includes("toolCall") && (text.includes("show_place") || text.includes("show_tickets"))) {
+        if (text.includes("toolCall") && (text.includes("show_place") || text.includes("show_tickets") || text.includes("show_map"))) {
           try {
             const msg = JSON.parse(text);
             const calls: any[] = msg.toolCall?.functionCalls || [];
-            const shows = calls.filter((c) => c.name === "show_place" || c.name === "show_tickets");
+            const shows = calls.filter((c) => c.name === "show_place" || c.name === "show_tickets" || c.name === "show_map");
             if (shows.length) {
               ws.send(JSON.stringify({ toolResponse: { functionResponses: shows.map((c) => ({ id: c.id, name: c.name, response: { result: "shown", scheduling: "SILENT" } })) } }));
               for (const c of shows) answeredIds.add(c.id);

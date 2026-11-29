@@ -16,9 +16,13 @@ export const OVERPASS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
 const ROAD_CLASSES = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link";
-export const QUERY = (b = BBOX) => `[out:json][timeout:90];
+// Around it, out to Burdan lake, Al-Shafei and the bird reserve: the main roads only
+export const WIDE = { s: 25.17, w: 45.4, n: 25.43, e: 45.66 };
+const MAIN_CLASSES = "motorway|trunk|primary|secondary|tertiary|unclassified|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link";
+export const QUERY = (b = BBOX, w = WIDE) => `[out:json][timeout:120];
 (
   way["highway"~"^(${ROAD_CLASSES})$"](${b.s},${b.w},${b.n},${b.e});
+  way["highway"~"^(${MAIN_CLASSES})$"](${w.s},${w.w},${w.n},${w.e});
   way["landuse"="salt_pond"](${b.s},${b.w},${b.n},${b.e});
   relation["landuse"="salt_pond"](${b.s},${b.w},${b.n},${b.e});
   way["natural"="water"](${b.s},${b.w},${b.n},${b.e});

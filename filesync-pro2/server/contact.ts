@@ -77,6 +77,29 @@ async function mailOwner(m: { name: string; contact: string; message: string; la
   return "sent";
 }
 
+/** Any note to the owner by email (when Email Routing is on): returns "sent" or why not */
+export async function mailOwnerText(subject: string, body: string, replyTo = ""): Promise<string> {
+  const to = (process.env.OWNER_EMAIL || "").trim();
+  if (!mailBinding) return "no-binding";
+  if (!EMAIL_RE.test(to)) return "no-owner-email";
+  const raw = [
+    `From: ${word("موقع الداهية")} <${FROM}>`,
+    `To: <${to}>`,
+    ...(EMAIL_RE.test(replyTo) ? [`Reply-To: <${replyTo}>`] : []),
+    `Subject: ${word(subject)}`,
+    `Message-ID: <${randomUUID()}@al-dahiah.com>`,
+    `Date: ${new Date().toUTCString()}`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(body).replace(/.{76}/g, "$&\r\n"),
+  ].join("\r\n");
+  await mailBinding.send(new EmailMessage(FROM, to, raw));
+  return "sent";
+}
+export const ownerEmailState = () => (mailBinding ? (EMAIL_RE.test((process.env.OWNER_EMAIL || "").trim()) ? "on" : "no-owner-email") : "off");
+
 export const contactRouter = Router();
 
 contactRouter.post("/contact", async (req: Request, res: Response) => {

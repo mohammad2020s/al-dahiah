@@ -15,6 +15,9 @@ import GrandpaCall from "./GrandpaCall";
 import { SurveySheet, done as surveyDone, openSurveyAfterCall } from "./SeasonSurvey";
 import { seasonOver } from "../season";
 import { matchPlaceTopic, placeById, type PlaceTopic } from "../../server/alQasabKnowledge.ts";
+import { mapPlaceById, matchMapPlace, wantsDirections, type Place as MapPlace } from "../../server/qasabPlaces.ts";
+// «خريطة القصب» card when the caller asks to be taken somewhere (owner, 30 Nov)
+const QasabMapCard = React.lazy(() => import("./QasabMapCard"));
 
 // A burst of salt crystals flying out of a pressed button (pure CSS, see .vc-crystal in index.css)
 const SaltBurst = ({ color = "#ffffff", x = "50%", y = "50%" }: { color?: string; x?: string; y?: string }) => (
@@ -142,6 +145,8 @@ export const VoiceCall: React.FC<VoiceCallProps> = ({
   // «شاركنا رأيك» button under the ticket one, after the caller's third question (owner, 27 Nov)
   const [surveyCta, setSurveyCta] = useState(false);
   const [surveyOpen, setSurveyOpen] = useState(false);
+  const [mapCard, setMapCard] = useState<MapPlace | null>(null);
+  const leavingForMapRef = useRef(false);
   const callerHeardRef = useRef("");
   const callQuestionsRef = useRef(0);
   const [showcaseIndex, setShowcaseIndex] = useState(0);
@@ -452,7 +457,7 @@ export const VoiceCall: React.FC<VoiceCallProps> = ({
     if (closingVia) return;
     fire(via);
     setClosingVia(via);
-    const askSurvey = callQuestionsRef.current >= 1;
+    const askSurvey = callQuestionsRef.current >= 1 && !leavingForMapRef.current;
     setTimeout(() => {
       setClosingVia(null);
       onClose();
@@ -875,6 +880,10 @@ registerProcessor('mic-processor', MicProcessor);`;
           if (Array.isArray(calls) && calls.length) {
             const functionResponses = calls.map((call: { id?: string; name?: string; args?: { place_id?: string } }) => {
               if (call.name === "show_tickets") setTicketCta(true);
+              if (call.name === "show_map" && call.args?.place_id) {
+                const mp = mapPlaceById(call.args.place_id);
+                if (mp) setMapCard(mp);
+              }
               const topic = call.name === "show_place" && call.args?.place_id ? placeById(call.args.place_id) : null;
               if (topic) showPlace(topic);
               return {
@@ -898,7 +907,14 @@ registerProcessor('mic-processor', MicProcessor);`;
             return;
           }
 
-          if (msg.serverContent?.inputTranscription?.text) callerHeardRef.current += " " + msg.serverContent.inputTranscription.text;
+          if (msg.serverContent?.inputTranscription?.text) {
+            callerHeardRef.current += " " + msg.serverContent.inputTranscription.text;
+            // Backup for show_map: «ودني للمقحم» heard from the caller
+            if (wantsDirections(callerHeardRef.current)) {
+              const mp = matchMapPlace(callerHeardRef.current);
+              if (mp) setMapCard((cur) => (cur?.id === mp.id ? cur : mp));
+            }
+          }
           if (msg.serverContent?.turnComplete || msg.turnComplete) {
             // One caller question = an answer after the caller said real words (a bare greeting doesn't count)
             const heard = callerHeardRef.current.replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -1180,6 +1196,24 @@ registerProcessor('mic-processor', MicProcessor);`;
               <span aria-hidden="true">🎟️</span>
               {isEn ? "Book your ticket — free entry" : "احجز تذكرتك — الدخول مجاني"}
             </a>
+          )}
+
+          {mapCard && (
+            <React.Suspense fallback={null}>
+              <div className="vc-pop w-full max-w-md mx-auto">
+                <QasabMapCard
+                  key={mapCard.id}
+                  compact
+                  en={isEn}
+                  target={{ mapId: mapCard.id, name: isEn ? mapCard.nameEn : mapCard.name, lat: mapCard.lat, lng: mapCard.lng, cat: mapCard.cat }}
+                  onLeave={() => {
+                    // The map's own voice takes over: the call ends (no rating sheet on top of the map)
+                    leavingForMapRef.current = true;
+                    closeWithAnimation("end");
+                  }}
+                />
+              </div>
+            </React.Suspense>
           )}
 
           {surveyCta && (

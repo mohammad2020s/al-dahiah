@@ -703,6 +703,7 @@ export function isDirectionsQuestion(message: string): boolean {
   const normalized = normalizeArabic(message);
   const dirSignals = [
     "كيف اوصل", "طريق", "الطريق", "مسار", "من الرياض", "من شقراء", "مسافة",
+    "وصلني", "وصلنا", "ودني", "ودنا", "خذني", "دلني", "دليني", "كيف اروح", "take me",
     "كم تبعد", "لوكيشن", "خرائط", "موقع", "خرائط google", "google maps", "directions", "route",
   ];
   return dirSignals.some(s => normalized.includes(normalizeArabic(s)));

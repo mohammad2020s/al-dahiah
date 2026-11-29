@@ -56,7 +56,9 @@ import { recordQuestion, getQuestionStats } from "./questionStats.ts";
 import { getFollowUps, followUpTopic } from "./followUps.ts";
 import { stopForCode, stopsWithCodes } from "./passportCodes.ts";
 import { availableChatEngines, streamChatWithFallback, voiceKeys, pauseVoice, type Engine } from "./geminiFallback.ts";
-import { timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createHash } from "node:crypto";
+import { getD1 } from "./store.ts";
+import { mapContextBlock, mapLocationFor } from "./qasabMap.ts";
 
 export const apiRouter = Router();
 
@@ -461,9 +463,11 @@ apiRouter.post("/chat/stream", chatLimit, async (req: Request, res: Response) =>
       const stream = laterAnswer ? welcomeStripper((t) => sendEvent({ type: "chunk", content: t })) : null;
       // Latest posts from the season's official X account (empty until the X key is added)
       const newsBlock = await xNewsBlock(lang).catch(() => "");
+      // «خريطة القصب»: what the site's map has (and its stations / restaurants when asked)
+      const mapBlock = photo ? "" : await mapContextBlock(userPrompt, lang).catch(() => "");
       const result = await streamChatWithFallback({
         contents,
-        systemInstruction: withFileContext(buildAlQasabSystemPrompt(undefined, lang) + "\n\n" + todayLine(lang) + (newsBlock ? "\n\n" + newsBlock : ""), userPrompt, rawHistory),
+        systemInstruction: withFileContext(buildAlQasabSystemPrompt(undefined, lang) + "\n\n" + todayLine(lang) + (newsBlock ? "\n\n" + newsBlock : "") + (mapBlock ? "\n\n" + mapBlock : ""), userPrompt, rawHistory),
         // A poem or a list from the season file (teachers, stations) needs more room than a short answer
         // The model thinks before it answers and that counts here too: 400 left long event questions
         // cut after a few words («يا هلا ومسهلا، فعاليات موسم»). The prompt keeps answers short.
@@ -536,7 +540,9 @@ apiRouter.post("/chat/stream", chatLimit, async (req: Request, res: Response) =>
     const allPlacesMap =
       topicId === "tourist_places" || (topicId === "heritage_places" && isLocationQuestion(userPrompt));
     const serviceMap = topicId === "mosques" ? MOSQUES_LOCATION : topicId === "restrooms" ? RESTROOMS_LOCATION : null;
-    const showMap = allPlacesMap || !!serviceMap || !photo && (
+    // «وصلني للمقحم / وين رغيف وحشوة»: the place on «خريطة القصب» (the guide's own or a shop on the map)
+    const mapLoc = photo || serviceMap || allPlacesMap ? null : await mapLocationFor(userPrompt, lang).catch(() => null);
+    const showMap = !!mapLoc || allPlacesMap || !!serviceMap || !photo && (
       isLocationQuestion(userPrompt) ||
       isCafeQuestion(userPrompt) ||
       isDirectionsQuestion(userPrompt) ||
@@ -547,6 +553,8 @@ apiRouter.post("/chat/stream", chatLimit, async (req: Request, res: Response) =>
 
     const locationData = serviceMap
       ? serviceMap
+      : mapLoc
+      ? mapLoc
       : allPlacesMap
       ? ALL_PLACES_LOCATION
       : showMap
@@ -832,6 +840,75 @@ apiRouter.post("/image-lab", async (req: Request, res: Response) => {
   } catch (e: any) {
     res.status(500).json({ error: String(e?.message || e).slice(0, 300) });
   }
+});
+
+// «خريطة القصب»: the Dahiah's voice guiding the way («بعد ميتين متر، لف يمين»). The phrases repeat from
+// trip to trip, so each one's audio is kept in D1 and the next visitor gets it at once, at no cost.
+const navSpeakLimit = rateLimitMiddleware({
+  windowMs: 60_000,
+  max: 40,
+  messageAr: "طلبات الصوت كثيرة، انتظر دقيقة.",
+  messageEn: "Too many voice requests. Please wait a minute.",
+});
+let navAudioReady: Promise<unknown> | null = null;
+apiRouter.post("/nav-speak", navSpeakLimit, async (req: Request, res: Response) => {
+  const text = String(req.body?.text || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!text) return res.status(400).json({ error: "Text is required" });
+  const id = createHash("sha256").update("nav1|" + text).digest("hex").slice(0, 40);
+  const d = getD1();
+  if (d) {
+    try {
+      navAudioReady ||= d.prepare("CREATE TABLE IF NOT EXISTS nav_audio (id TEXT PRIMARY KEY, mime TEXT NOT NULL, audio TEXT NOT NULL, text TEXT, n INTEGER NOT NULL DEFAULT 1)").run();
+      await navAudioReady;
+      const row: any = await d.prepare("SELECT mime, audio FROM nav_audio WHERE id = ?1").bind(id).first();
+      if (row?.audio) {
+        d.prepare("UPDATE nav_audio SET n = n + 1 WHERE id = ?1").bind(id).run().catch(() => {});
+        return res.set("Cache-Control", "public, max-age=86400").json({ audio: row.audio, mimeType: row.mime });
+      }
+    } catch (e: any) {
+      console.warn("[nav-speak] cache:", String(e?.message || e).slice(0, 120));
+    }
+  }
+  const keys = voiceKeys("tts");
+  if (keys.length === 0) return res.status(503).json({ error: "Speech is unavailable right now" });
+  const spoken = ttsSpelling(speakableTownName(applyTaught(applyNajdiPhoneticDiacritics(text)))).slice(0, 220);
+  const limit = maxSpeechSeconds(spoken) + 2;
+  let lastError = "TTS error";
+  for (const { tier, key } of keys) {
+    try {
+      const ai = new GoogleGenAI({ apiKey: key, httpOptions: { headers: { "User-Agent": "aistudio-build" } } });
+      const audioOf = (r: any) => r?.candidates?.[0]?.content?.parts?.find((p: any) => p.inlineData?.mimeType?.startsWith("audio/"))?.inlineData;
+      let audio: any = null;
+      for (const model of ["gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"]) {
+        try {
+          const call = (prompt: string) =>
+            ai.models.generateContent({
+              model,
+              contents: [{ parts: [{ text: prompt }] }],
+              config: { responseModalities: [Modality.AUDIO], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } } },
+            });
+          audio = audioOf(await call(buildSpeechPrompt(spoken, "warm")));
+          if (audio?.data && pcmSeconds(Buffer.from(audio.data, "base64")) > limit) audio = audioOf(await call(spoken));
+          if (audio?.data && pcmSeconds(Buffer.from(audio.data, "base64")) > limit) audio = null;
+          if (audio?.data) break;
+        } catch (e: any) {
+          lastError = String(e?.message || e);
+        }
+      }
+      if (audio?.data) {
+        const raw = Buffer.from(audio.data, "base64");
+        // Always a WAV the phone can play as is
+        const wav = (raw.toString("ascii", 0, 4) === "RIFF" ? pcmToWav(toPcm(raw)) : pcmToWav(raw)).toString("base64");
+        if (d) d.prepare("INSERT OR REPLACE INTO nav_audio (id, mime, audio, text, n) VALUES (?1, ?2, ?3, ?4, 1)").bind(id, "audio/wav", wav, text).run().catch(() => {});
+        return res.json({ audio: wav, mimeType: "audio/wav" });
+      }
+      if (/429|quota|exhaust|permission|api key/i.test(lastError)) pauseVoice("tts", tier, lastError);
+    } catch (err: any) {
+      lastError = String(err?.message || err);
+      pauseVoice("tts", tier, lastError);
+    }
+  }
+  return res.status(500).json({ error: lastError.slice(0, 200) });
 });
 
 apiRouter.post("/speak", speakLimit, async (req: Request, res: Response) => {
