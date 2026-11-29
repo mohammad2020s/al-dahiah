@@ -10,7 +10,7 @@ import { STATS_PAGE_HTML } from "./server/statsPage.ts";
 import { STAMPS_PAGE_HTML } from "./server/stampsPage.ts";
 import { TEACH_PAGE_HTML } from "./server/teachPage.ts";
 import { contactRouter, INBOX_PAGE_HTML, setMailBinding } from "./server/contact.ts";
-import { recordVisit, countToday, visitsRouter, heartbeat, callAlive } from "./server/visits.ts";
+import { recordVisit, countToday, visitsRouter, heartbeat, callAlive, callAllowed } from "./server/visits.ts";
 import { VISITORS_PAGE_HTML } from "./server/visitorsPage.ts";
 import { refreshXNews, xNewsRouter } from "./server/xNews.ts";
 import { shotsRouter } from "./server/shots.ts";
@@ -169,11 +169,19 @@ function openOutbound(url: string): Sock {
 const callStartLimit = createLimiter({ windowMs: 10 * 60_000, max: 6 });
 const openCalls = new Map<string, number>();
 
-function liveCall(request: Request, url: URL): Response {
+async function liveCall(request: Request, url: URL): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   if ((openCalls.get(ip) || 0) >= 2 || !callStartLimit(ip).ok) {
     console.warn(`[Live Audio] Rate limited ${ip}`);
+    return new Response("Too Many Requests", { status: 429 });
+  }
+  // Daily credit guard (the owner's own calls, with his key, are never counted against it)
+  const key = url.searchParams.get("key") || "";
+  const ownerKey = process.env.STATS_KEY || "";
+  const isOwner = !!ownerKey && key.length === ownerKey.length && key === ownerKey;
+  if (!isOwner && !(await callAllowed(ip))) {
+    console.warn("[Live Audio] Daily call limit reached");
     return new Response("Too Many Requests", { status: 429 });
   }
   const pair = new WebSocketPair();
@@ -305,7 +313,7 @@ export default {
       ctx.waitUntil(refreshMemory().catch(() => {}));
     }
 
-    if (url.pathname === "/live") return liveCall(request, url);
+    if (url.pathname === "/live") return await liveCall(request, url);
     return expressHandler.fetch!(request as any, env as any, ctx);
   },
   // Every 30 minutes: new posts from the season's official X account (only with X_BEARER_TOKEN)

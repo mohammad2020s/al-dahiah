@@ -945,7 +945,7 @@ registerProcessor('mic-processor', MicProcessor);`;
         if (!isSessionActiveRef.current) return;
         console.warn("[Client] Live WebSocket error:", err);
         setStatus("error");
-        setErrorMessage(isEn ? "Couldn't open the live line. If you called many times, wait a few minutes and try again." : "تعذر فتح الخط المباشر. إذا اتصلت كثير، انتظر دقائق وحاول مرة ثانية.");
+        setErrorMessage(isEn ? "Couldn't open the line. Calls may have reached today's limit, or you called many times: try again later or type your question in the chat." : "ما قدرت أفتح الخط. يمكن المكالمات وصلت حدها اليوم أو اتصلت كثير: جرّب بعدين، أو اكتب سؤالك في المحادثة.");
       };
     } catch (err: any) {
       console.warn("connectLive error:", err);

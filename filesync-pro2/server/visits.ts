@@ -121,6 +121,30 @@ export async function liveNow(): Promise<{ people: number; calls: number }> {
 }
 
 /** +1 for today on a daily counter («calls», «chats»). */
+// Credit guard for voice calls (owner, 29 Nov: «حماية الرصيد»): after the season, at most
+// CALLS_PER_DAY_AFTER_SEASON calls a day in all, and CALLS_PER_DEVICE_PER_DAY from one network a day.
+// The network is kept only as a short one-way hash of (IP + day), never the IP itself.
+const SEASON_END_MS = Date.UTC(2026, 10, 28, 21, 0, 0);
+const CALLS_PER_DAY_AFTER_SEASON = 80;
+const CALLS_PER_DEVICE_PER_DAY = 8;
+export async function callAllowed(ip: string): Promise<boolean> {
+  const store = getStore();
+  if (!store) return true;
+  try {
+    const day = riyadhDay();
+    if (Date.now() >= SEASON_END_MS) {
+      const today = Number(await store.command(["HGET", "visits:calls", day])) || 0;
+      if (today >= CALLS_PER_DAY_AFTER_SEASON) return false;
+    }
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}|${day}|dahiah`));
+    const tag = [...new Uint8Array(buf).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const n = Number(await store.command(["HINCRBY", `calls:net:${day}`, tag, "1"])) || 0;
+    return n <= CALLS_PER_DEVICE_PER_DAY;
+  } catch {
+    return true; // never block calls because the counter failed
+  }
+}
+
 export function countToday(what: "calls" | "chats") {
   void Promise.resolve(hincr(`visits:${what}`, riyadhDay())).catch(() => {});
 }

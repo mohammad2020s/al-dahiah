@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CalendarDays, PartyPopper, Ticket, Heart, Star } from "lucide-react";
+import { CalendarDays, PartyPopper, Ticket, Heart, Star, Images, Bell } from "lucide-react";
 import { seasonOver } from "../season";
 import { openSurvey } from "./SeasonSurvey";
 import type { Language } from "../i18n";
@@ -66,6 +66,22 @@ export function SeasonCountdown({ language = "ar", onAsk }: { language?: Languag
             <Star className="size-4 fill-[#e0a03a] text-[#e0a03a]" />
             {isEn ? "Rate the season" : "قيّم الموسم"}
           </button>
+          <a
+            href="/memories"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3f2a22] px-3 py-2 text-xs font-bold text-white hover:bg-[#2a1a14] active:scale-[0.98] transition"
+          >
+            <Images className="size-4" />
+            {isEn ? "Memories of all seasons" : "ذكريات المواسم"}
+          </a>
+          <a
+            href="https://x.com/intent/follow?screen_name=QASABSALTSEASON"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#b04e2c] bg-white px-3 py-2 text-xs font-bold text-[#b04e2c] hover:bg-[#f2e9dd] active:scale-[0.98] transition"
+          >
+            <Bell className="size-4" />
+            {isEn ? "Remind me next season" : "ذكّرني بالموسم الجاي"}
+          </a>
         </div>
       </div>
     );
