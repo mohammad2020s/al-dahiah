@@ -223,7 +223,7 @@
 
     <section class="card">
       <h2><span class="num">٥</span>آخر خطوة</h2>
-      <label class="check"><input type="checkbox" id="consent" /> <span>نوافق إن اسم مشروعنا ومنتجاتنا ورقم التواصل ومكاننا التقريبي تنعرض لزوار القصب في خريطة «الداهية».</span></label>
+      <label class="check" id="consentRow"><input type="checkbox" id="consent" required aria-required="true" /> <span><em style="font-style:normal;color:var(--brand)">*</em> نوافق إن اسم مشروعنا ومنتجاتنا ورقم التواصل ومكاننا التقريبي تنعرض لزوار القصب في خريطة «الداهية».</span></label>
       <div class="err" id="err" role="alert"></div>
       <button class="send" id="send" type="submit">أرسل التسجيل</button>
     </section>
@@ -354,6 +354,7 @@
     if (products.length < 3 && !picked($("cats")).length) return bad($("products"), "اكتبوا وش تبيعون، أو اختاروا من الأصناف.");
     if (!/^(?:00966|966|0)?5\d{8}$/.test(digits)) return bad($("phone"), "رقم الجوال لازم يكون سعودي، مثل 05xxxxxxxx.");
     if (!pin) return bad($("map"), "حددوا مكانكم على الخريطة.");
+    if (!$("consent").checked) return bad($("consentRow"), "لازم توافقون على عرض مشروعكم في خريطة الداهية عشان نسجّلكم.");
     var ll = pin.getLatLng();
     sending = true; $("send").disabled = true; $("send").textContent = "نرسل التسجيل…";
     fetch("/api/families", {

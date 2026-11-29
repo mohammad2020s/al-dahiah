@@ -61,6 +61,7 @@ familiesRouter.post("/families", async (req: Request, res: Response) => {
   if (products.length < 3 && !cats.length) errors.push("اكتب وش تبيعون.");
   if (!phone) errors.push("رقم الجوال لازم يكون سعودي، مثل 05xxxxxxxx.");
   if (!(lat > 16 && lat < 33 && lng > 34 && lng < 56)) errors.push("حدد مكانكم على الخريطة.");
+  if (!b.consent) errors.push("لازم توافقون على عرض مشروعكم في خريطة الداهية.");
   if (errors.length) return res.status(400).json({ error: errors.join(" ") });
   const ip = clientIp(req);
   if (!hourLimit(ip).ok || !dayLimit(ip).ok) return res.status(429).json({ error: "أرسلتوا كذا مرة، جرّبوا بعد شوي." });
