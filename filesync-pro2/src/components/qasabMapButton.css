@@ -1,0 +1,130 @@
+/* ───────── the way into «خريطة القصب» (qmb-*) ───────── */
+.qmb, .qmb * { box-sizing: border-box; }
+.qmb {
+  border: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 22px;
+  text-align: start;
+  color: #fff;
+  background: linear-gradient(120deg, #5e2c19 0%, #7d3a22 45%, #a5492a 100%);
+  box-shadow: 0 10px 26px rgba(94, 44, 25, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  transition: transform 160ms ease, box-shadow 200ms ease;
+  animation: qmb-in 700ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+.qmb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/images/theme/contour-dark.webp) center / 420px;
+  opacity: 0.18;
+  pointer-events: none;
+}
+.qmb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.16) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: qmb-shine 4.5s 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.qmb:hover { box-shadow: 0 14px 32px rgba(94, 44, 25, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.qmb:active { transform: scale(0.985); }
+@keyframes qmb-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes qmb-shine { 35%, 100% { transform: translateX(120%); } }
+.qmb-mini { position: relative; width: 72px; height: 60px; flex: none; border-radius: 14px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+.qmb-text { position: relative; min-width: 0; flex: 1; }
+.qmb-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.qmb-title em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #5e2c19;
+  background: #f6c66f;
+  animation: qmb-badge 2.4s ease-in-out infinite;
+}
+@keyframes qmb-badge { 50% { transform: scale(1.08); } }
+.qmb-sub { display: block; margin-top: 2px; font-size: 12px; color: #f3d9c4; line-height: 1.5; }
+.qmb-go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7d3a22;
+  background: #fdf9f3;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
+  flex: none;
+}
+.qmb-i { width: 16px; height: 16px; flex: none; }
+.qmb-arrow { animation: qmb-nudge 1.6s ease-in-out infinite; }
+@keyframes qmb-nudge { 50% { transform: translateX(-3px); } }
+[dir="ltr"] .qmb-arrow { animation-name: qmb-nudge-ltr; }
+@keyframes qmb-nudge-ltr { 50% { transform: translateX(3px); } }
+@media (max-width: 380px) { .qmb-go > span { display: none; } }
+
+/* the little map inside */
+.qmb-salt { fill: #fbfaf6; stroke: #cfe0de; stroke-width: 1.2; }
+.qmb-road { stroke-dasharray: 90; stroke-dashoffset: 90; animation: qmb-draw 1.2s 0.5s ease-out forwards; }
+.qmb-r2 { animation-delay: 0.8s; }
+@keyframes qmb-draw { to { stroke-dashoffset: 0; } }
+.qmb-route { animation: qmb-flow 1.2s linear infinite; }
+@keyframes qmb-flow { to { stroke-dashoffset: -12; } }
+.qmb-pin { transform-box: fill-box; transform-origin: 50% 100%; animation: qmb-drop 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both, qmb-bob 2.6s 1.8s ease-in-out infinite; }
+.qmb-p1 { animation-delay: 1.2s, 2s; }
+.qmb-p2 { animation-delay: 1.45s, 2.3s; }
+@keyframes qmb-drop { from { opacity: 0; transform: translateY(-14px) scale(0.6); } }
+@keyframes qmb-bob { 50% { transform: translateY(-2px); } }
+.qmb-me-pulse { transform-box: fill-box; transform-origin: center; opacity: 0.3; animation: qmb-pulse 2s ease-out infinite; }
+@keyframes qmb-pulse { from { transform: scale(0.4); opacity: 0.6; } to { transform: scale(1.6); opacity: 0; } }
+
+/* header button */
+.qmb-head {
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #a5492a, #7d3a22);
+  box-shadow: 0 4px 12px rgba(125, 58, 34, 0.3);
+  transition: transform 150ms ease;
+}
+.qmb-head:active { transform: scale(0.95); }
+.qmb-head .qmb-i { width: 15px; height: 15px; }
+
+/* the bottom bar's map button */
+.qmb-bar-icon { position: relative; }
+.qmb-bar-icon::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  inset-inline-end: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8a33d;
+  box-shadow: 0 0 0 2px #fdf9f3;
+  animation: qmb-badge 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qmb, .qmb *, .qmb::after { animation: none !important; }
+  .qmb-road { stroke-dashoffset: 0; }
+}

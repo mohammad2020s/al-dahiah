@@ -16,6 +16,7 @@ import { refreshXNews, xNewsRouter } from "./server/xNews.ts";
 import { shotsRouter } from "./server/shots.ts";
 import { SHOTS_PAGE_HTML } from "./server/shotsPage.ts";
 import { surveyRouter } from "./server/survey.ts";
+import { qasabMapRouter, warmQasabMap } from "./server/qasabMap.ts";
 import { SURVEY_PAGE_HTML } from "./server/surveyPage.ts";
 import { runCall, type Sock } from "./server/live-audio.ts";
 import { useD1, getStore } from "./server/store.ts";
@@ -73,6 +74,7 @@ app.use("/api", visitsRouter);
 app.use("/api", xNewsRouter);
 app.use("/api", shotsRouter);
 app.use("/api", surveyRouter);
+app.use("/api", qasabMapRouter);
 app.use("/api", apiRouter);
 const ownerPage = (html: string) => (_req: express.Request, res: express.Response) => {
   res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).send(html);
@@ -321,5 +323,7 @@ export default {
     useD1(env.DB);
     for (const [k, v] of Object.entries(env)) if (typeof v === "string" && process.env[k] === undefined) process.env[k] = v;
     ctx.waitUntil(refreshXNews().then((r) => { if (r.status !== "no-token") console.log(`[X news] ${r.status}, ${r.added} new`); }));
+    // «خريطة القصب»: refetch the roads from OpenStreetMap once the saved copy is a week old
+    ctx.waitUntil(warmQasabMap().catch((e) => console.warn("[qasab-map]", e)));
   },
 };

@@ -1,9 +1,8 @@
 import React from "react";
-import { LocateFixed, MessageCircle, Phone, Ticket, Compass } from "lucide-react";
+import { LocateFixed, MessageCircle, Phone, Map as MapIcon, Compass } from "lucide-react";
 import type { Language } from "../i18n";
 import { openNearMe } from "./NearMe";
-
-const TICKETS = "https://qasab-tickets.pages.dev";
+import { openQasabMap } from "./qasabMapOpen";
 
 // Phones and tablets: a fixed bottom bar with the four things a visitor at the season needs,
 // the call raised in the middle. Desktop gets a floating call button instead.
@@ -47,10 +46,13 @@ export function MobileBar({
             <Phone className="relative size-6 text-amber-100" />
           </button>
         </div>
-        <a href={TICKETS} target="_blank" rel="noopener noreferrer" className={item}>
-          <Ticket className="size-5 text-[#a5492a]" />
-          {en ? "Ticket" : "التذكرة"}
-        </a>
+        {/* «خريطة القصب» took the ticket's place once the season ended (owner, 29 Nov) */}
+        <button type="button" onClick={(e) => openQasabMap({}, e)} className={item}>
+          <span className="qmb-bar-icon">
+            <MapIcon className="size-5 text-[#a5492a]" />
+          </span>
+          {en ? "Map" : "الخريطة"}
+        </button>
         <button type="button" onClick={onMore} className={item}>
           <Compass className="size-5 text-[#a5492a]" />
           {en ? "Season" : "الموسم"}

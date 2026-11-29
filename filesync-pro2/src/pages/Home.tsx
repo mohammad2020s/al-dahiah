@@ -58,6 +58,10 @@ import { NearMe, openNearMe } from "../components/NearMe";
 import { VenueMap, VenueMapCard } from "../components/VenueMap";
 import { WelcomeGrandpa } from "../components/WelcomeGrandpa";
 import { MobileBar, FloatingCall } from "../components/MobileBar";
+import { QASAB_MAP_EVENT, type QasabMapOpen } from "../components/qasabMapOpen";
+import { QasabMapBanner, QasabMapHeaderButton } from "../components/QasabMapButton";
+// «خريطة القصب» (roads drawn from OpenStreetMap) loads only when someone opens it
+const QasabMap = lazy(() => import("../components/QasabMap"));
 import { DidYouKnow } from "../components/DidYouKnow";
 import { SaltPassport } from "../components/SaltPassport";
 import { Language, translations } from "../i18n";
@@ -539,6 +543,17 @@ export default function Home() {
     document.getElementById("chat-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
     setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 450);
   };
+  // «خريطة القصب»: opened by the banner, the header and the bottom bar (and by ?map links)
+  const [mapOpen, setMapOpen] = useState<QasabMapOpen | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setMapOpen((e as CustomEvent<QasabMapOpen>).detail || {});
+    window.addEventListener(QASAB_MAP_EVENT, on);
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.has("map")) setMapOpen({ focus: q.get("map") || undefined });
+    } catch {}
+    return () => window.removeEventListener(QASAB_MAP_EVENT, on);
+  }, []);
   const goToSeason = () => {
     setMoreOpen(true);
     setTimeout(() => document.getElementById("season-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
@@ -757,6 +772,20 @@ export default function Home() {
       <VenueMap language={language} />
       <WelcomeGrandpa language={language} onCall={handleStartCall} />
       <MobileBar language={language} onChat={goToChat} onCall={handleStartCall} onMore={goToSeason} />
+      {mapOpen && (
+        <Suspense fallback={null}>
+          <QasabMap
+            language={language}
+            focus={mapOpen.focus}
+            origin={mapOpen.x != null && mapOpen.y != null ? { x: mapOpen.x, y: mapOpen.y } : null}
+            onClose={() => setMapOpen(null)}
+            onAsk={(q) => {
+              goToChat();
+              void askQuestion(q);
+            }}
+          />
+        </Suspense>
+      )}
       <FloatingCall language={language} onCall={handleStartCall} />
 
       {isVoiceCallOpen && (
@@ -792,6 +821,7 @@ export default function Home() {
 
           {/* Actions */}
           <div className="flex items-center gap-2">
+            <QasabMapHeaderButton language={language} />
             <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#e2d5c6] bg-[#faf5ef] px-3 py-1.5 text-xs font-semibold text-[#8f3f24]">
               <span className="size-2 rounded-full bg-[#a5492a] animate-pulse" />
               <span>{t.onlineStatus}</span>
@@ -824,6 +854,8 @@ export default function Home() {
           </div>
         </header>
         <div className="sadu-strip mx-8 rounded-b-lg opacity-90" aria-hidden="true" />
+
+        <QasabMapBanner language={language} />
 
         {/* Big «كلّم الداهية», «أرسله لأهلك», and tonight's events from the visitor guide */}
         <ClosingDayBanner en={language === "en"} />
