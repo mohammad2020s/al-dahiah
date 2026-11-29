@@ -20,7 +20,9 @@
   // The site's own address (registered on Cloudflare): both point at this Worker
   "routes": [
     { "pattern": "al-dahiah.com", "custom_domain": true },
-    { "pattern": "www.al-dahiah.com", "custom_domain": true }
+    { "pattern": "www.al-dahiah.com", "custom_domain": true },
+    // «الأسر المنتجة في مدينة الذهب الأبيض» on its own address (the page /usar)
+    { "pattern": "usar.al-dahiah.com", "custom_domain": true }
   ],
   // News from @QASABSALTSEASON on X every 30 minutes (needs the secret X_BEARER_TOKEN)
   "triggers": { "crons": ["*/30 * * * *"] },
