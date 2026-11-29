@@ -51,6 +51,7 @@ import { PLACE_TOPICS } from "../../server/alQasabKnowledge.ts";
 import { TourRoute } from "../components/TourRoute";
 import { PlaceGallery, type PlaceImage } from "../components/PlaceGallery";
 import { SeasonCountdown } from "../components/SeasonCountdown";
+import { seasonOver } from "../season";
 import { BackgroundSlideshow, SLIDES } from "../components/BackgroundSlideshow";
 import { PrayerTimes, prayerTimes } from "../components/PrayerTimes";
 import { NearMe, openNearMe } from "../components/NearMe";
@@ -979,8 +980,15 @@ export default function Home() {
                       { Icon: Landmark, ar: "ممالح القْصَب", en: "The salt pans", q: t.suggestedQuestions[0] },
                       { Icon: ScrollText, ar: "قصر الزاحم", en: "Al-Zahim palace", q: t.suggestedQuestions[1] },
                       { Icon: Coffee, ar: "المقاهي والديوانيات", en: "Cafés & majlis", q: t.suggestedQuestions[2] },
-                      { Icon: MapPinned, ar: "وين الموسم؟", en: "Where's the season?", q: t.suggestedQuestions[3] },
-                      { Icon: Ticket, ar: "التذاكر والمواعيد", en: "Tickets & hours", q: language === "en" ? "How can I get tickets for the salt season?" : "كيف أحصل على تذكرة موسم ملح القصب؟" },
+                      ...(seasonOver()
+                        ? [
+                            { Icon: MapPinned, ar: "وش كان في الموسم؟", en: "What was the season?", q: language === "en" ? "What was at the 4th Al-Qasab Salt Season?" : "وش كان في موسم ملح القصب الرابع؟" },
+                            { Icon: Landmark, ar: "الصبخة", en: "The Sabkha", q: language === "en" ? "Tell me about Al-Sabkha in Al-Qasab" : "علمني عن الصبخة في القصب" },
+                          ]
+                        : [
+                            { Icon: MapPinned, ar: "وين الموسم؟", en: "Where's the season?", q: t.suggestedQuestions[3] },
+                            { Icon: Ticket, ar: "التذاكر والمواعيد", en: "Tickets & hours", q: language === "en" ? "How can I get tickets for the salt season?" : "كيف أحصل على تذكرة موسم ملح القصب؟" },
+                          ]),
                       { Icon: Sparkles, ar: "وش أسوي اليوم؟", en: "What to do today?", q: language === "en" ? "Plan my day in Al-Qasab" : "رتّب لي يومي في القصب" },
                     ].map(({ Icon, ar, en: enLabel, q }) => (
                       <button
@@ -1023,7 +1031,7 @@ export default function Home() {
                           {language === "en" ? "More photos on Google Maps" : "صور أكثر على Google Maps"}
                         </a>
                       )}
-                      {m.role === "assistant" && m.ticketUrl && (
+                      {m.role === "assistant" && m.ticketUrl && !seasonOver() && (
                         <a
                           href={m.ticketUrl}
                           target="_blank"
@@ -1091,9 +1099,13 @@ export default function Home() {
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-2.5 scroll-smooth justify-center">
                 {[
                   { label: language === "en" ? "Heritage Cafes" : "مقاهي القصب", q: language === "en" ? "What are the heritage cafes in Al-Qasab?" : "ما هي المقاهي والديوانيات في القصب؟" },
-                  { label: language === "en" ? "Season Location" : "موقع الفعاليات", q: language === "en" ? "Where is Al-Qasab Salt Season located?" : "أين يقع موسم ملح القصب على الخريطة؟" },
+                  seasonOver()
+                    ? { label: language === "en" ? "The 4th Season" : "الموسم الرابع", q: language === "en" ? "What was at the 4th Al-Qasab Salt Season?" : "وش كان في موسم ملح القصب الرابع؟" }
+                    : { label: language === "en" ? "Season Location" : "موقع الفعاليات", q: language === "en" ? "Where is Al-Qasab Salt Season located?" : "أين يقع موسم ملح القصب على الخريطة؟" },
                   { label: language === "en" ? "Historic Salt Flats" : "ممالح القصب", q: language === "en" ? "Tell me about Al-Qasab salt flats and history" : "حدثني عن ممالح القصب التاريخية والجفار" },
-                  { label: language === "en" ? "Get Tickets" : "الحصول على التذاكر", q: language === "en" ? "How can I get tickets for the salt season?" : "كيف أحصل على تذكرة موسم ملح القصب؟" },
+                  seasonOver()
+                    ? { label: language === "en" ? "The Sabkha" : "الصبخة", q: language === "en" ? "Tell me about Al-Sabkha in Al-Qasab" : "علمني عن الصبخة في القصب" }
+                    : { label: language === "en" ? "Get Tickets" : "الحصول على التذاكر", q: language === "en" ? "How can I get tickets for the salt season?" : "كيف أحصل على تذكرة موسم ملح القصب؟" },
                   { label: language === "en" ? "Live Weather" : "طقس القصب", q: language === "en" ? "What is the current weather in Al-Qasab?" : "ما هي درجات الحرارة والطقس الآن في القصب؟" },
                 ].map((chip, idx) => (
                   <button

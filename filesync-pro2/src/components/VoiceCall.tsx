@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import GrandpaCall from "./GrandpaCall";
 import { SurveySheet, done as surveyDone, openSurveyAfterCall } from "./SeasonSurvey";
+import { seasonOver } from "../season";
 import { matchPlaceTopic, placeById, type PlaceTopic } from "../../server/alQasabKnowledge.ts";
 
 // A burst of salt crystals flying out of a pressed button (pure CSS, see .vc-crystal in index.css)
@@ -169,7 +170,7 @@ export const VoiceCall: React.FC<VoiceCallProps> = ({
   const noteTranscript = useCallback((text: string) => {
     // Backup for when the model doesn't call show_place: match the rolling transcript
     transcriptRef.current = (transcriptRef.current + " " + text).slice(-160);
-    if (/تذكر|تذاكر|حجز|احجز|qasab-tickets|ticket/i.test(transcriptRef.current)) setTicketCta(true);
+    if (!seasonOver() && /تذكر|تذاكر|حجز|احجز|qasab-tickets|ticket/i.test(transcriptRef.current)) setTicketCta(true);
     const topic = matchPlaceTopic(transcriptRef.current);
     if (topic?.images?.length) showPlace(topic);
   }, [showPlace]);
@@ -1169,7 +1170,7 @@ registerProcessor('mic-processor', MicProcessor);`;
             </div>
           </div>
 
-          {ticketCta && (
+          {ticketCta && !seasonOver() && (
             <a
               href="https://qasab-tickets.pages.dev"
               target="_blank"

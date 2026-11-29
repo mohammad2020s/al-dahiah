@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { CalendarDays, PartyPopper, Ticket } from "lucide-react";
+import { CalendarDays, PartyPopper, Ticket, Heart, Star } from "lucide-react";
+import { seasonOver } from "../season";
+import { openSurvey } from "./SeasonSurvey";
 import type { Language } from "../i18n";
 
 // The 4th Al-Qasab Salt Season (official poster): 19–28 November 2026, daily 4:00–11:00 pm,
@@ -37,7 +39,37 @@ export function SeasonCountdown({ language = "ar", onAsk }: { language?: Languag
   }, []);
 
   const left = SEASON_START - now;
-  if (left < -SEASON_SHOW_LIVE_MS) return null;
+  if (seasonOver(now) || left < -SEASON_SHOW_LIVE_MS) {
+    // After 28 Nov: «the season has ended» (owner, 29 Nov)
+    return (
+      <div dir={isEn ? "ltr" : "rtl"} className="card-contour sc-card relative overflow-hidden rounded-[1.7rem] border border-[#e0c9b3] bg-gradient-to-br from-[#fbf1ea] to-white p-4 shadow-sm">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#6a3420]">
+          <Heart className="size-5 text-[#a5492a]" />
+          {isEn ? "The 4th Al-Qasab Salt Season has ended" : "انتهى موسم ملح القصب الرابع"}
+        </div>
+        <p className="mt-1.5 text-xs leading-6 text-[#6f5446]">
+          {isEn
+            ? "19–28 November 2026. Thank you to everyone who visited! Al-Qasab is still open all year: the salt pans, the Sabkha and the old town."
+            : "من ١٩ إلى ٢٨ نوفمبر ٢٠٢٦. شكراً لكل اللي زارونا! والقصب نفسها مفتوحة طول السنة: المملحة والصبخة والبلدة القديمة."}
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            onClick={() => onAsk(isEn ? "What was at the 4th Salt Season?" : "وش كان في موسم ملح القصب الرابع؟")}
+            className="rounded-xl bg-[#a5492a] px-3 py-2 text-xs font-bold text-white hover:bg-[#86391f] active:scale-[0.98] transition"
+          >
+            {isEn ? "What was on?" : "وش كان في الموسم؟"}
+          </button>
+          <button
+            onClick={openSurvey}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#b04e2c] bg-white px-3 py-2 text-xs font-bold text-[#b04e2c] hover:bg-[#f2e9dd] active:scale-[0.98] transition"
+          >
+            <Star className="size-4 fill-[#e0a03a] text-[#e0a03a]" />
+            {isEn ? "Rate the season" : "قيّم الموسم"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const num = (n: number) => new Intl.NumberFormat(isEn ? "en" : "ar-SA-u-nu-arab", { minimumIntegerDigits: 2 }).format(n);
 
