@@ -9,6 +9,7 @@ import { schedulePronLab } from "./server/pronLab.ts";
 import { STATS_PAGE_HTML } from "./server/statsPage.ts";
 import { TEACH_PAGE_HTML } from "./server/teachPage.ts";
 import { STAMPS_PAGE_HTML } from "./server/stampsPage.ts";
+import { MAINTENANCE, MAINTENANCE_HTML, MAINTENANCE_JSON, maintenanceLets } from "./server/maintenance.ts";
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
@@ -31,6 +32,16 @@ async function startServer() {
   }
 
   // 8 MB: room for a visitor's photo («صوّر واسأل»), which the page shrinks to ~1024 px first
+  // «تحت الصيانة» (see server/maintenance.ts): the Render copy shows the same notice
+  app.use((req, res, next) => {
+    if (!MAINTENANCE) return next();
+    const given = String(req.headers["x-stats-key"] || req.query.key || "");
+    if (maintenanceLets(req.path, given, process.env.STATS_KEY || "")) return next();
+    const api = req.path.startsWith("/api/") || req.path === "/live";
+    res.status(503).set({ "Cache-Control": "no-store", "Retry-After": "86400" });
+    if (api) return res.type("application/json").send(MAINTENANCE_JSON);
+    return res.type("html").send(MAINTENANCE_HTML);
+  });
   app.use(express.json({ limit: "8mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
@@ -54,7 +65,7 @@ async function startServer() {
   });
 
   // Setup Gemini Live WebSocket
-  setupLiveAudio(server);
+  if (!MAINTENANCE) setupLiveAudio(server); // no calls while «تحت الصيانة»
 
   // Serve static files / Vite middleware
   if (process.env.NODE_ENV === "production") {

@@ -18,6 +18,7 @@ import { SHOTS_PAGE_HTML } from "./server/shotsPage.ts";
 import { surveyRouter } from "./server/survey.ts";
 import { qasabMapRouter, warmQasabMap } from "./server/qasabMap.ts";
 import { familiesRouter, FAMILIES_PAGE_HTML } from "./server/families.ts";
+import { MAINTENANCE, MAINTENANCE_HTML, MAINTENANCE_JSON, maintenanceLets } from "./server/maintenance.ts";
 import { SURVEY_PAGE_HTML } from "./server/surveyPage.ts";
 import { runCall, type Sock } from "./server/live-audio.ts";
 import { useD1, getStore } from "./server/store.ts";
@@ -273,6 +274,21 @@ export default {
       return Response.redirect("https://al-dahiah.com" + url.pathname + url.search, 301);
     }
     if (url.hostname === "www.al-dahiah.com") return Response.redirect("https://al-dahiah.com" + url.pathname + url.search, 301);
+    // «تحت الصيانة»: everything answers with the notice, except the owner's own pages and requests
+    if (MAINTENANCE) {
+      const given = request.headers.get("x-stats-key") || url.searchParams.get("key") || "";
+      if (!maintenanceLets(url.pathname, given, String(env.STATS_KEY || ""))) {
+        const api = url.pathname.startsWith("/api/") || url.pathname === "/live";
+        return new Response(api ? MAINTENANCE_JSON : MAINTENANCE_HTML, {
+          status: 503,
+          headers: {
+            "Content-Type": api ? "application/json; charset=utf-8" : "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": "86400",
+          },
+        });
+      }
+    }
     // «الأسر المنتجة في مدينة الذهب الأبيض» on its own address: its page is the front page there
     if (url.hostname.startsWith("usar.") && (url.pathname === "/" || url.pathname === "/index.html")) {
       return env.ASSETS.fetch(new Request(new URL("/usar" + url.search, url).toString(), request));
