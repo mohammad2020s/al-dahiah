@@ -2,7 +2,7 @@
 // Coordinates from the guide's own data and the owner's Google Maps links; photos from visitors.
 import { AL_QASAB_CAFES } from "./alQasabScope.ts";
 
-export type Cat = "salt" | "nature" | "family" | "cafe" | "food" | "fuel" | "sight";
+export type Cat = "salt" | "nature" | "rest" | "family" | "cafe" | "food" | "fuel" | "sight";
 export type Photo = { src: string; cap: string; capEn: string };
 export type Place = {
   id: string;
@@ -25,6 +25,7 @@ export type Place = {
 export const MAP_CATS: { id: Cat; ar: string; en: string; one: string; oneEn: string; color: string }[] = [
   { id: "salt", ar: "الممالح", en: "Salt pans", one: "مملحة", oneEn: "Salt pan", color: "#2f7f8c" },
   { id: "nature", ar: "الطبيعة", en: "Nature", one: "طبيعة ومتنزهات", oneEn: "Nature & parks", color: "#4f7a3a" },
+  { id: "rest", ar: "الاستراحات", en: "Rest houses", one: "استراحة", oneEn: "Rest house", color: "#33618f" },
   { id: "family", ar: "الأسر المنتجة", en: "Local makers", one: "أسرة منتجة", oneEn: "Home business", color: "#8e4a86" },
   { id: "cafe", ar: "القهاوي", en: "Cafés", one: "مقهى", oneEn: "Café", color: "#8c4229" },
   { id: "food", ar: "المطاعم", en: "Food", one: "مطعم", oneEn: "Restaurant", color: "#c2410c" },
@@ -183,6 +184,28 @@ export const MAP_PLACES: Place[] = [
     aboutEn: "The town's big park for families and children.",
   },
   {
+    id: "musafer",
+    cat: "rest",
+    name: "استراحة المسافر",
+    nameEn: "Al-Musafer rest houses",
+    lat: 25.3012048,
+    lng: 45.529392,
+    radius: 120,
+    about: "استراحات وشاليهات للتأجير اليومي والشهري والسنوي، في الجهة الشرقية من القصب.",
+    aboutEn: "Rest houses and chalets to rent by the day, month or year, on the east side of Al-Qasab.",
+  },
+  {
+    id: "huzaima",
+    cat: "rest",
+    name: "حزيمة (بيوت ريفية)",
+    nameEn: "Huzaima rural houses",
+    lat: 25.2994722,
+    lng: 45.5121389,
+    radius: 100,
+    about: "بيوت ريفية للتأجير اليومي، وعندهم عسل للبيع وجولة في المزرعة، شرق البلدة القديمة بنص كيلو.",
+    aboutEn: "Rural houses to rent by the day, with honey for sale and a farm tour, half a km east of the old town.",
+  },
+  {
     id: "birds_museum",
     cat: "nature",
     name: "متحف ومحمية طيور الوشم",
@@ -236,6 +259,8 @@ const KEYS: Record<string, string[]> = {
   birds_museum: ["الطيور", "طيور الوشم", "محميه الطيور"],
   burdan_lake: ["برودان", "الواحه الخضراء", "البحيره"],
   shafei_park: ["الشفيعي", "غار الشفيعي"],
+  musafer: ["المسافر", "استراحه المسافر", "شاليهات المسافر"],
+  huzaima: ["حزيمه", "بيوت ريفيه"],
   bdor_coffee: ["بدور"],
   art_coffee: ["قهوه ارت", "ارت كوفي", "art coffee"],
   shahi_nagea: ["ناقع", "شاهي ناقع"],

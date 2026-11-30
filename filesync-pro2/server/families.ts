@@ -8,7 +8,7 @@ import { getD1 } from "./store.ts";
 import { createLimiter, clientIp } from "./rateLimit.ts";
 import { mailOwnerText, ownerEmailState } from "./contact.ts";
 
-export const FAMILY_CATS = ["أكلات شعبية", "حلويات ومعجنات", "قهوة وتمور", "بهارات وملح", "عطور وبخور", "سدو وحرف يدوية", "ملابس وخياطة", "عسل ومنتجات المزرعة", "غير ذلك"];
+export const FAMILY_CATS = ["أكلات شعبية", "حلويات ومعجنات", "قهوة وتمور", "بهارات وملح", "عطور وبخور", "سدو وحرف يدوية", "ملابس وخياطة", "عسل ومنتجات المزرعة", "استراحات وشاليهات", "غير ذلك"];
 const ORDER_WAYS = ["توصيل", "استلام من البيت"];
 
 const hourLimit = createLimiter({ windowMs: 60 * 60_000, max: 3 });

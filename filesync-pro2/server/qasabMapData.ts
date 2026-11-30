@@ -5,7 +5,7 @@ export type MapData = {
   roads: { n?: string; k: number; c: LL[] }[]; // k: 0 main, 1 secondary, 2 street
   salt: LL[][];
   water: LL[][];
-  pois: { id: string; t: "fuel" | "cafe" | "food"; n: string; ne?: string; lat: number; lng: number }[];
+  pois: { id: string; t: "fuel" | "cafe" | "food" | "rest"; n: string; ne?: string; lat: number; lng: number }[];
 };
 
 // The town, its salt pans (Al-Jifar, Al-Muqhim) and the Sabkha
@@ -29,6 +29,9 @@ export const QUERY = (b = BBOX, w = WIDE) => `[out:json][timeout:120];
   node["amenity"~"^(fuel|cafe|restaurant|fast_food)$"](${b.s},${b.w},${b.n},${b.e});
   way["amenity"~"^(fuel|cafe|restaurant|fast_food)$"](${b.s},${b.w},${b.n},${b.e});
   node["shop"~"^(bakery|coffee)$"](${b.s},${b.w},${b.n},${b.e});
+  nwr["tourism"~"^(chalet|guest_house|hotel|motel|apartment|camp_site|caravan_site)$"](${w.s},${w.w},${w.n},${w.e});
+  nwr["leisure"="resort"](${w.s},${w.w},${w.n},${w.e});
+  nwr["name"~"استراحة|استراحه|شاليه|منتجع"](${w.s},${w.w},${w.n},${w.e});
 );
 out tags geom;`;
 
@@ -80,12 +83,21 @@ export function shapeOverpass(json: any): MapData {
       for (const ring of rings) if (ring.length >= 3) (t.landuse === "salt_pond" ? salt : water).push(ring);
       continue;
     }
-    const kind = t.amenity === "fuel" ? "fuel" : t.amenity === "cafe" || t.shop === "coffee" ? "cafe" : t.amenity === "restaurant" || t.amenity === "fast_food" || t.shop === "bakery" ? "food" : null;
+    const restName = /استراحة|استراحه|شاليه|منتجع/.test(String(t.name || t["name:ar"] || ""));
+    const kind =
+      t.amenity === "fuel" ? "fuel"
+      : t.amenity === "cafe" || t.shop === "coffee" ? "cafe"
+      : t.amenity === "restaurant" || t.amenity === "fast_food" || t.shop === "bakery" ? "food"
+      : /^(chalet|guest_house|hotel|motel|apartment|camp_site|caravan_site)$/.test(t.tourism || "") || t.leisure === "resort" || restName ? "rest"
+      : null;
     // Every fuel station is kept, named or not (the owner asked for «جميع المحطات»)
     const name = t["name:ar"] || t.name || t["brand:ar"] || t.brand || (kind === "fuel" ? "محطة وقود" : "");
     if (!kind || !name) continue;
     let lat = el.lat, lng = el.lon;
-    if (el.type === "way") {
+    if (el.type === "relation" && el.bounds) {
+      lat = (el.bounds.minlat + el.bounds.maxlat) / 2;
+      lng = (el.bounds.minlon + el.bounds.maxlon) / 2;
+    } else if (el.type === "way") {
       const c = raw(el.geometry);
       if (!c.length) continue;
       lat = c.reduce((a, p) => a + p[0], 0) / c.length;

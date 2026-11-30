@@ -12,6 +12,7 @@ const SVG = (d: string) =>
 export const ICON: Record<Cat, string> = {
   salt: SVG('<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18"/><path d="M12 21 8.5 9 12 3l3.5 6z"/>'),
   nature: SVG('<path d="M12 22v-6"/><path d="M12 16c-4 0-7-2.5-7-6 0-2.5 1.6-4 3-4.6C8.6 3 10.2 2 12 2s3.4 1 4 3.4c1.4.6 3 2.1 3 4.6 0 3.5-3 6-7 6z"/><path d="M9 11l3 2 3-3"/>'),
+  rest: SVG('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/><path d="M2 20h20"/>'),
   family: SVG('<path d="M5 10h14l-1.2 9.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 11 4M15.5 10 13 4"/><path d="M3.5 10h17"/><path d="M10 14v3M14 14v3"/>'),
   cafe: SVG('<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 2.5c-.8 1 .8 2 0 3M12 2.5c-.8 1 .8 2 0 3"/>'),
   food: SVG('<path d="M4 2v6a3 3 0 0 0 3 3v11"/><path d="M10 2v6a3 3 0 0 1-3 3"/><path d="M7 2v5"/><path d="M19 15V2a4 4 0 0 0-4 4v7c0 1.1.9 2 2 2h2zm0 0v7"/>'),

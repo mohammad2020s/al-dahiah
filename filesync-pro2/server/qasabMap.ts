@@ -11,7 +11,7 @@ import { isLocationQuestion } from "./alQasabScope.ts";
 import { shownFamilies } from "./families.ts";
 
 const CACHE_H = "map:osm";
-const CACHE_K = "v2"; // v2: the wide area's main roads too
+const CACHE_K = "v3"; // v3: rest houses and chalets too (v2: the wide area's main roads)
 const MAX_AGE = 7 * 24 * 3600_000;
 
 import { shapeOverpass, OVERPASS, QUERY, type MapData } from "./qasabMapData.ts";
@@ -42,8 +42,8 @@ async function fetchOverpass(): Promise<MapData> {
 
 let memo: { at: number; body: string } | null = null;
 let inflight: Promise<string> | null = null;
-const CACHE_AT = "v2:at"; // when the saved copy was fetched (kept apart, so checking it needs no parsing)
-const CACHE_POIS = "v2:pois"; // the stations, cafés and restaurants alone (small: the chat reads it)
+const CACHE_AT = "v3:at"; // when the saved copy was fetched (kept apart, so checking it needs no parsing)
+const CACHE_POIS = "v3:pois"; // the stations, cafés and restaurants alone (small: the chat reads it)
 
 async function loadMap(): Promise<string> {
   if (memo && Date.now() - memo.at < 3600_000) return memo.body;
@@ -73,8 +73,10 @@ async function loadMap(): Promise<string> {
     } catch (e) {
       if (cachedBody) return cachedBody; // an old copy beats no map
       try {
-        const v1 = String((await store?.command(["HGET", CACHE_H, "v1"])) || ""); // the copy from before the wide area
-        if (v1) return v1;
+        for (const old of ["v2", "v1"]) {
+          const prev = String((await store?.command(["HGET", CACHE_H, old])) || ""); // an older copy
+          if (prev) return prev;
+        }
       } catch {}
       throw e;
     } finally {
@@ -169,6 +171,7 @@ qasabMapRouter.post("/place-rating", async (req: Request, res: Response) => {
 
 const STATION_Q = /محط|بنزين|وقود|بترول|بنزينه|fuel|gas station|petrol/i;
 const FAMILY_Q = /اسر|أسر|منتجه|منتجة|بيتي|بيتيه|حلا|حلو|حلى|كيك|بهار|شعبي|شعبيه|معجنات|فطاير|فطائر|كليجا|قهوه|تمر|عطور|بخور|سدو|خياط|شاليه|شاليهات|استراح|family|home ?made|local makers/i;
+const REST_Q = /استراح|شاليه|منتجع|مبيت|ابات|أبات|انام|أنام|سكن|فندق|فنادق|نزل|chalet|rest house|hotel|stay/i;
 const FOOD_Q = /مطعم|مطاعم|اكل|أكل|غدا|عشا|فطور|مخبز|بوفيه|restaurant|food|bakery/i;
 
 /** The one place a «where is / take me to» question is about: the guide's own or one on the map */
@@ -223,6 +226,17 @@ export async function mapContextBlock(text: string, lang: "ar" | "en"): Promise<
             .join(" | ")
       );
     }
+  }
+  if (REST_Q.test(text)) {
+    const fams = await shownFamilies().catch(() => []);
+    const rests = [
+      ...fams
+        .filter((f) => f.cats.includes("استراحات وشاليهات") || /استراح|شاليه|شالية|منتجع|بيوت ريفي|نزل/.test(f.name + " " + f.products))
+        .map((f) => `${f.name}${f.area ? ` (${f.area})` : ""}: ${f.phone}${f.whatsapp ? (lang === "en" ? ", WhatsApp" : "، واتساب") : ""}`),
+      ...pois.filter((p) => p.t === "rest").map((p) => (lang === "en" && p.ne ? p.ne : p.n)),
+    ];
+    if (rests.length)
+      lines.push((lang === "en" ? "Rest houses and chalets in Al-Qasab on the map (besides Huzaima and Al-Musafer): " : "الاستراحات والشاليهات في القصب على الخريطة (غير حزيمة والمسافر): ") + [...new Set(rests)].slice(0, 15).join(" | "));
   }
   const loc = await mapLocationFor(text, lang).catch(() => null);
   if (loc && loc.mapId.startsWith("osm:")) {

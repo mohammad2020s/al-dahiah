@@ -292,7 +292,10 @@ export default function QasabMap({
       if (!alive) return;
       if (data) {
         drawVector(map, data, night);
-        setPlaces((prev) => [...withOsm(data.pois), ...prev.filter((p) => p.family)]);
+        setPlaces((prev) => {
+          const fams = prev.filter((p) => p.family);
+          return [...withOsm(data.pois).filter((p) => !shadowed(p, fams)), ...fams];
+        });
         setStatus("drawn");
       } else {
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, className: "qm-tiles" }).addTo(map);
@@ -306,7 +309,12 @@ export default function QasabMap({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const fams: Place[] = (d?.families || []).map(familyPlace);
-        if (alive && fams.length) setPlaces((prev) => [...prev.filter((p) => !p.family), ...fams]);
+        // a rest house that registered itself (with its photos and number) replaces the guide's own pin of it
+        if (alive && fams.length)
+          setPlaces((prev) => [
+            ...prev.filter((p) => !p.family && !shadowed(p, fams)),
+            ...fams,
+          ]);
       })
       .catch(() => {});
 
@@ -442,7 +450,7 @@ export default function QasabMap({
     // Names under the pins, where they don't run into another pin or name
     const labelled: L.Point[] = [];
     for (const { id, el, pt, p, mini } of items) {
-      const want = !mini && (id === selId || (p.featured ? z >= 12.5 : z >= 16.25) || (filterRef.current !== "all" && z >= 15));
+      const want = !mini && (id === selId || (p.featured ? z >= 12.5 : z >= 16.25) || (filterRef.current !== "all" && z >= 13.5));
       const half = Math.min(80, (en ? p.nameEn : p.name).length * 3.6 + 10);
       const lbl =
         want &&
@@ -1207,10 +1215,16 @@ export default function QasabMap({
 
 // ═══════════════════════════ pieces ═══════════════════════════
 type PublicFamily = { id: string; key: string; name: string; owner: string; cats: string[]; products: string; phone: string; whatsapp: boolean; social: string; order: string[]; area: string; lat: number; lng: number; photos: number };
+// A registration that rents out rest houses / chalets goes in «الاستراحات», not «الأسر المنتجة»
+const isRestHouse = (f: { name: string; cats: string[]; products: string }) =>
+  f.cats.includes("استراحات وشاليهات") || /استراح|شاليه|شالية|منتجع|بيوت ريفي|نزل/.test(f.name + " " + f.products);
+/** The guide's (or OpenStreetMap's) pin of a rest house that has registered itself */
+const shadowed = (p: Place, fams: Place[]) =>
+  p.cat === "rest" && !p.family && fams.some((f) => f.cat === "rest" && meters(f, p) < (p.osm ? 150 : 500));
 function familyPlace(f: PublicFamily): Place {
   return {
     id: f.id,
-    cat: "family",
+    cat: isRestHouse(f) ? "rest" : "family",
     name: f.name,
     nameEn: f.name,
     lat: f.lat,
