@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "./qasabMap.css";
 import {
   ArrowUp, ArrowUpLeft, ArrowUpRight, Camera, Car, CornerUpLeft, CornerUpRight, Footprints, LocateFixed, MessageCircle, Minus, Mountain,
-  Navigation, Plus, RotateCw, Star, Volume2, VolumeX, X,
+  Navigation, Phone, Plus, RotateCw, Star, Volume2, VolumeX, X,
 } from "lucide-react";
 import type { Language } from "../i18n";
 import {
@@ -290,7 +290,7 @@ export default function QasabMap({
       if (!alive) return;
       if (data) {
         drawVector(map, data, night);
-        setPlaces(withOsm(data.pois));
+        setPlaces((prev) => [...withOsm(data.pois), ...prev.filter((p) => p.family)]);
         setStatus("drawn");
       } else {
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, className: "qm-tiles" }).addTo(map);
@@ -298,6 +298,15 @@ export default function QasabMap({
       }
       addSaltHalos(map, data);
     })();
+
+    // The productive families the owner shows on the map (from /usar)
+    fetch("/api/families-public")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const fams: Place[] = (d?.families || []).map(familyPlace);
+        if (alive && fams.length) setPlaces((prev) => [...prev.filter((p) => !p.family), ...fams]);
+      })
+      .catch(() => {});
 
     // Ratings by Dahiah visitors
     fetch("/api/place-ratings")
@@ -1195,6 +1204,23 @@ export default function QasabMap({
 }
 
 // ═══════════════════════════ pieces ═══════════════════════════
+type PublicFamily = { id: string; key: string; name: string; owner: string; cats: string[]; products: string; phone: string; whatsapp: boolean; social: string; order: string[]; area: string; lat: number; lng: number; photos: number };
+function familyPlace(f: PublicFamily): Place {
+  return {
+    id: f.id,
+    cat: "family",
+    name: f.name,
+    nameEn: f.name,
+    lat: f.lat,
+    lng: f.lng,
+    about: f.products,
+    aboutEn: f.products,
+    radius: 45,
+    photos: Array.from({ length: Math.min(3, f.photos || 0) }, (_, i) => ({ src: `/api/families-photo?id=${encodeURIComponent(f.key)}&i=${i}`, cap: "", capEn: "" })),
+    family: { key: f.key, owner: f.owner, cats: f.cats, products: f.products, phone: f.phone, whatsapp: f.whatsapp, social: f.social, order: f.order, area: f.area, photos: f.photos },
+  };
+}
+
 function TurnIcon({ s }: { s: NavStep }) {
   if (/roundabout|rotary/.test(s.type)) return <RotateCw className="qm-turn-i" />;
   const m = s.modifier || "";
@@ -1275,14 +1301,14 @@ function PlaceSheet({
             <div className="qm-photos">
               {p.photos.map((ph, i) => (
                 <figure key={ph.src} className="qm-photo" style={{ "--i": i, margin: 0 } as React.CSSProperties}>
-                  <img src={ph.src} alt={en ? ph.capEn : ph.cap} loading={i < 2 ? "eager" : "lazy"} />
-                  <span>{en ? ph.capEn : ph.cap}</span>
+                  <img src={ph.src} alt={(en ? ph.capEn : ph.cap) || (en ? p.nameEn : p.name)} loading={i < 2 ? "eager" : "lazy"} />
+                  {(en ? ph.capEn : ph.cap) && <span>{en ? ph.capEn : ph.cap}</span>}
                 </figure>
               ))}
             </div>
             <div className="qm-credit">
               <Camera className="qm-i" style={{ width: 12, height: 12 }} />
-              {en ? "Visitors' photos from Google Maps" : "صور الزوار من خرائط قوقل"}
+              {p.family ? (en ? "Photos from the family" : "صور من الأسرة نفسها") : en ? "Visitors' photos from Google Maps" : "صور الزوار من خرائط قوقل"}
             </div>
           </>
         ) : (
@@ -1331,6 +1357,8 @@ function PlaceSheet({
           </div>
         )}
 
+        {p.family && <FamilyInfo f={p.family} name={p.name} en={en} />}
+
         <div className="qm-actions">
           <button type="button" className="qm-btn qm-go" onClick={onGo} disabled={busy}>
             <Navigation className="qm-i" />
@@ -1350,6 +1378,62 @@ function PlaceSheet({
         </div>
       </div>
     </section>
+  );
+}
+
+/** What a family sells, how to order, and the WhatsApp / call buttons */
+function FamilyInfo({ f, name, en }: { f: NonNullable<Place["family"]>; name: string; en: boolean }) {
+  const intl = "966" + f.phone.replace(/^0/, "");
+  const hello = encodeURIComponent(en ? `Hello ${name}, I found you on the Al-Dahiah map of Al-Qasab.` : `السلام عليكم، شفت ${name} في خريطة الداهية للقصب.`);
+  const social = f.social && !/^(لا ?يوجد|لايوجد|ما ?فيه|-|no)$/i.test(f.social.trim()) ? f.social.trim() : "";
+  return (
+    <div className="qm-fam">
+      {f.cats.some((c) => c !== "غير ذلك") && (
+        <div className="qm-fam-tags">
+          {f.cats.filter((c) => c !== "غير ذلك").map((c) => (
+            <span key={c}>{c}</span>
+          ))}
+        </div>
+      )}
+      <dl>
+        {f.owner && (
+          <>
+            <dt>{en ? "Run by" : "صاحب المشروع"}</dt>
+            <dd>{f.owner}</dd>
+          </>
+        )}
+        {f.order.length > 0 && (
+          <>
+            <dt>{en ? "Ordering" : "الطلب"}</dt>
+            <dd>{f.order.join(en ? ", " : "، ")}</dd>
+          </>
+        )}
+        {f.area && (
+          <>
+            <dt>{en ? "Where" : "المكان"}</dt>
+            <dd>{f.area}</dd>
+          </>
+        )}
+        {social && (
+          <>
+            <dt>{en ? "Accounts" : "حساباتهم"}</dt>
+            <dd dir="ltr" style={{ textAlign: "start" }}>{social}</dd>
+          </>
+        )}
+      </dl>
+      <div className="qm-fam-contact">
+        {f.whatsapp && (
+          <a className="qm-btn qm-wa" href={`https://wa.me/${intl}?text=${hello}`} target="_blank" rel="noopener noreferrer">
+            <MessageCircle className="qm-i" />
+            {en ? "WhatsApp" : "واتساب"}
+          </a>
+        )}
+        <a className="qm-btn" href={`tel:${f.phone}`}>
+          <Phone className="qm-i" />
+          {en ? "Call" : "اتصال"}
+        </a>
+      </div>
+    </div>
   );
 }
 

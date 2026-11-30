@@ -8,6 +8,7 @@ import { getD1, getStore } from "./store.ts";
 import { createLimiter, clientIp } from "./rateLimit.ts";
 import { MAP_CATS, matchMapPlace, normalizeAr, wantsDirections } from "./qasabPlaces.ts";
 import { isLocationQuestion } from "./alQasabScope.ts";
+import { shownFamilies } from "./families.ts";
 
 const CACHE_H = "map:osm";
 const CACHE_K = "v2"; // v2: the wide area's main roads too
@@ -167,6 +168,7 @@ qasabMapRouter.post("/place-rating", async (req: Request, res: Response) => {
 // ───────── the chat and the call know the map ─────────
 
 const STATION_Q = /محط|بنزين|وقود|بترول|بنزينه|fuel|gas station|petrol/i;
+const FAMILY_Q = /اسر|أسر|منتجه|منتجة|بيتي|بيتيه|حلا|حلو|حلى|كيك|بهار|شعبي|شعبيه|معجنات|فطاير|فطائر|كليجا|قهوه|تمر|عطور|بخور|سدو|خياط|شاليه|شاليهات|استراح|family|home ?made|local makers/i;
 const FOOD_Q = /مطعم|مطاعم|اكل|أكل|غدا|عشا|فطور|مخبز|بوفيه|restaurant|food|bakery/i;
 
 /** The one place a «where is / take me to» question is about: the guide's own or one on the map */
@@ -182,6 +184,14 @@ export async function mapLocationFor(text: string, lang: "ar" | "en") {
     if (n.length >= 4 && t.includes(n) && (!best || poi.n.length > best.n.length)) best = poi;
   }
   if (best) return { type: "place" as const, mapId: best.id, name: lang === "en" && best.ne ? best.ne : best.n, coordinates: { lat: best.lat, lng: best.lng } };
+  // a productive family on the map, by its name
+  const fams = await shownFamilies().catch(() => []);
+  let fam: (typeof fams)[number] | null = null;
+  for (const f of fams) {
+    const n = normalizeAr(f.name);
+    if (n.length >= 4 && t.includes(n) && (!fam || f.name.length > fam.name.length)) fam = f;
+  }
+  if (fam) return { type: "place" as const, mapId: fam.id, name: fam.name, coordinates: { lat: fam.lat, lng: fam.lng } };
   return null;
 }
 
@@ -200,6 +210,19 @@ export async function mapContextBlock(text: string, lang: "ar" | "en"): Promise<
   }
   if (FOOD_Q.test(text) && names("food").length) {
     lines.push((lang === "en" ? "Restaurants and bakeries in Al-Qasab on the map: " : "المطاعم والمخابز في القصب حسب الخريطة: ") + names("food").join("، ") + ".");
+  }
+  // The productive families on the map (from /usar): what they sell and how to reach them
+  if (FAMILY_Q.test(text)) {
+    const fams = await shownFamilies().catch(() => []);
+    if (fams.length) {
+      lines.push(
+        (lang === "en" ? "Productive families and home businesses in Al-Qasab on the map (they agreed to be shown; give their WhatsApp/phone when asked): " : "الأسر المنتجة في القصب على الخريطة (موافقين على العرض، أعطِ رقمهم إذا طُلب): ") +
+          fams
+            .slice(0, 25)
+            .map((f) => `${f.name}: ${[f.cats.join("، "), f.products].filter(Boolean).join(" — ").slice(0, 140)} (${f.phone}${f.whatsapp ? (lang === "en" ? ", WhatsApp" : "، واتساب") : ""}${f.area ? `، ${f.area}` : ""})`)
+            .join(" | ")
+      );
+    }
   }
   const loc = await mapLocationFor(text, lang).catch(() => null);
   if (loc && loc.mapId.startsWith("osm:")) {

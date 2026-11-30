@@ -2,7 +2,7 @@
 // Coordinates from the guide's own data and the owner's Google Maps links; photos from visitors.
 import { AL_QASAB_CAFES } from "./alQasabScope.ts";
 
-export type Cat = "salt" | "nature" | "cafe" | "food" | "fuel" | "sight";
+export type Cat = "salt" | "nature" | "family" | "cafe" | "food" | "fuel" | "sight";
 export type Photo = { src: string; cap: string; capEn: string };
 export type Place = {
   id: string;
@@ -18,11 +18,14 @@ export type Place = {
   /** How close counts as «وصلت» (metres) */
   radius?: number;
   osm?: boolean;
+  /** a productive family from /usar, shown by the owner */
+  family?: { key: string; owner: string; cats: string[]; products: string; phone: string; whatsapp: boolean; social: string; order: string[]; area: string; photos: number };
 };
 
 export const MAP_CATS: { id: Cat; ar: string; en: string; one: string; oneEn: string; color: string }[] = [
   { id: "salt", ar: "الممالح", en: "Salt pans", one: "مملحة", oneEn: "Salt pan", color: "#2f7f8c" },
   { id: "nature", ar: "الطبيعة", en: "Nature", one: "طبيعة ومتنزهات", oneEn: "Nature & parks", color: "#4f7a3a" },
+  { id: "family", ar: "الأسر المنتجة", en: "Local makers", one: "أسرة منتجة", oneEn: "Home business", color: "#8e4a86" },
   { id: "cafe", ar: "القهاوي", en: "Cafés", one: "مقهى", oneEn: "Café", color: "#8c4229" },
   { id: "food", ar: "المطاعم", en: "Food", one: "مطعم", oneEn: "Restaurant", color: "#c2410c" },
   { id: "fuel", ar: "المحطات", en: "Fuel", one: "محطة وقود", oneEn: "Fuel station", color: "#56636f" },

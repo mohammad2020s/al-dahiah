@@ -774,3 +774,15 @@
 .qm-sat-on .qm-map::before { opacity: 0; }
 .qm-sat-on .qm-road-label span { color: #fff; text-shadow: 0 0 2px #1d120c, 0 0 3px #1d120c, 0 0 5px #1d120c; }
 .qm-sat-on .qm-pin-label { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+
+/* ───────── productive families in the place sheet ───────── */
+.qm-fam { margin-top: 10px; }
+.qm-fam-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.qm-fam-tags span { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #8e4a86; background: rgba(142, 74, 134, 0.1); border: 1px solid rgba(142, 74, 134, 0.25); }
+.night .qm-fam-tags span { color: #e2b4dc; }
+.qm-fam dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: 13px; }
+.qm-fam dt { color: var(--qm-soft); font-weight: 600; }
+.qm-fam dd { margin: 0; overflow-wrap: anywhere; }
+.qm-fam-contact { display: flex; gap: 8px; margin-top: 12px; }
+.qm-fam-contact .qm-btn { text-decoration: none; color: var(--qm-ink); }
+.qm-btn.qm-wa { color: #fff; border: 0; background: #1f9d55; box-shadow: 0 6px 14px rgba(31, 157, 85, 0.3); }

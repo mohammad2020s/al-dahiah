@@ -159,6 +159,94 @@ familiesRouter.post("/owner/families/delete", async (req: Request, res: Response
   res.json({ ok: true });
 });
 
+// ── on «خريطة القصب» (owner, 30 Nov: «ابغاك تضيف هذولي»): the families the owner shows there ──
+familiesRouter.post("/owner/families/status", async (req: Request, res: Response) => {
+  if (!isOwner(req)) return res.status(403).json({ error: "forbidden" });
+  const d = db();
+  const id = clean(req.body?.id, 60);
+  const status = req.body?.status === "shown" ? "shown" : "new";
+  if (!d || !id) return res.status(400).json({ error: "bad id" });
+  await ready;
+  await d.prepare("UPDATE families SET status = ?2 WHERE id = ?1").bind(id, status).run();
+  shownMemo = null;
+  res.json({ ok: true, status });
+});
+
+export type PublicFamily = {
+  id: string; // fam:… (a place id on the map)
+  key: string; // the row's id (for its photos)
+  name: string;
+  owner: string;
+  cats: string[];
+  products: string;
+  phone: string;
+  whatsapp: boolean;
+  social: string;
+  order: string[];
+  area: string;
+  lat: number;
+  lng: number;
+  photos: number;
+};
+let shownMemo: { at: number; list: PublicFamily[] } | null = null;
+/** The families shown on the map (they agreed, and the owner pressed «اعرض في الخريطة») */
+export async function shownFamilies(): Promise<PublicFamily[]> {
+  if (shownMemo && Date.now() - shownMemo.at < 120_000) return shownMemo.list;
+  const d = db();
+  if (!d) return [];
+  try {
+    await ready;
+    const { results } = await d.prepare("SELECT id, data FROM families WHERE status = 'shown' ORDER BY at ASC LIMIT 300").all();
+    const list: PublicFamily[] = [];
+    for (const r of (results || []) as any[]) {
+      try {
+        const m = JSON.parse(r.data);
+        if (!m.consent || !(m.lat && m.lng)) continue;
+        list.push({
+          id: "fam:" + String(r.id).replace(/[^a-z0-9]/gi, "_").toLowerCase().slice(0, 36),
+          key: r.id,
+          name: m.family,
+          owner: m.owner || "",
+          cats: m.cats || [],
+          products: m.products || "",
+          phone: m.phone,
+          whatsapp: !!m.whatsapp,
+          social: m.social || "",
+          order: m.order || [],
+          area: m.area || "",
+          lat: m.lat,
+          lng: m.lng,
+          photos: m.photos || 0,
+        });
+      } catch {
+        /* a broken row */
+      }
+    }
+    shownMemo = { at: Date.now(), list };
+    return list;
+  } catch (e: any) {
+    console.warn("[families] shown:", String(e?.message || e).slice(0, 120));
+    return shownMemo?.list || [];
+  }
+}
+familiesRouter.get("/families-public", async (_req: Request, res: Response) => {
+  res.set("Cache-Control", "public, max-age=120").json({ families: await shownFamilies() });
+});
+// A shown family's product photo, as an image
+familiesRouter.get("/families-photo", async (req: Request, res: Response) => {
+  const key = clean(req.query.id, 60);
+  const i = Math.max(0, Math.min(2, Number(req.query.i) || 0));
+  const d = db();
+  if (!d || !key) return res.status(404).end();
+  await ready;
+  const row: any = await d.prepare("SELECT photos, status FROM families WHERE id = ?1").bind(key).first();
+  if (!row || row.status !== "shown") return res.status(404).end();
+  const src = (JSON.parse(row.photos || "[]") as string[])[i];
+  const m = src?.match(/^data:(image\/(?:jpeg|webp|png));base64,(.+)$/);
+  if (!m) return res.status(404).end();
+  res.set("Content-Type", m[1]).set("Cache-Control", "public, max-age=86400").send(Buffer.from(m[2], "base64"));
+});
+
 export const FAMILIES_PAGE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -183,6 +271,7 @@ export const FAMILIES_PAGE_HTML = `<!doctype html>
   input { flex:1; min-width:0; border:1px solid var(--line); border-radius:12px; padding:8px 12px; background:#fff; }
   .tag { display:inline-block; background:#f6eee3; border:1px solid var(--line); border-radius:999px; padding:1px 10px; font-size:12px; margin:2px 0 2px 4px; }
   .ok { color:#15803d; } .no { color:#b42318; }
+  .tag.shown { background:#e8f4ea; border-color:#9fd0a8; color:#15803d; font-weight:700; }
   .photos img { width:110px; height:110px; object-fit:cover; border-radius:12px; margin:6px 0 0 6px; border:1px solid var(--line); }
   .note { font-size:13px; border-radius:12px; padding:8px 12px; margin-bottom:12px; background:#fbf6ee; border:1px solid var(--line); }
   .empty { color:var(--muted); text-align:center; padding:24px 0; }
@@ -233,6 +322,7 @@ export const FAMILIES_PAGE_HTML = `<!doctype html>
           h.appendChild(el("b", "", m.family || "(بدون اسم)"));
           h.appendChild(el("span", "meta", when(m.at)));
           h.appendChild(el("span", m.consent ? "ok" : "no", m.consent ? "✔ موافقين على العرض في الخريطة" : "✖ ما وافقوا على العرض"));
+          if (m.status === "shown") h.appendChild(el("span", "tag shown", "🗺 ظاهرين في خريطة القصب"));
           c.appendChild(h);
           var tags = el("div"); (m.cats || []).forEach(function (t) { tags.appendChild(el("span", "tag", t)); }); c.appendChild(tags);
           var dl = el("dl");
@@ -258,6 +348,17 @@ export const FAMILIES_PAGE_HTML = `<!doctype html>
                 .then(function (j) { (j.photos || []).forEach(function (src) { var i = el("img"); i.src = src; i.alt = ""; ph.appendChild(i); }); sp.remove(); });
             };
             r.appendChild(sp);
+          }
+          if (m.consent) {
+            var shown = m.status === "shown";
+            var tog = el("button", shown ? "" : "main", shown ? "أخفهم من الخريطة" : "اعرضهم في خريطة القصب");
+            tog.onclick = function () {
+              tog.disabled = true;
+              fetch("/api/owner/families/status", { method: "POST", headers: { "content-type": "application/json", "x-stats-key": key() }, body: JSON.stringify({ id: m.id, status: shown ? "new" : "shown" }) })
+                .then(function (x) { return x.json(); })
+                .then(function () { load(key()); });
+            };
+            r.appendChild(tog);
           }
           var del = el("button", "", "حذف");
           del.onclick = function () {
