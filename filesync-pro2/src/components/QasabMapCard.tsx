@@ -7,6 +7,7 @@ import { Map as MapIcon, Navigation } from "lucide-react";
 import { CAT, CURATED, OSM_CREDIT, ROUTER, TOWN, drawRoads, fetchT, fmtDist, fmtMin, loadData, meters, pinHtml, terrainLayer, withOsm, type Cat, type LL, type Place } from "./qasabMapCore";
 import { openQasabMap } from "./qasabMapOpen";
 import { openNavigation } from "./NavigateSheet";
+import { discreetCredits } from "./mapCredits";
 
 // The preview of «خريطة القصب» under a chat answer or in a call (owner, 30 Nov: «اذا طلبت منه يوصلني
 // لمكان يطلعلي مثل المعاينة وفيه زر يدخلك الخريطه بنفس الموقع»): the place on the drawn map, the way
@@ -48,6 +49,7 @@ export default function QasabMapCard({
       zoomSnap: 0.25,
     });
     map.attributionControl.setPrefix(false).addAttribution(OSM_CREDIT);
+    discreetCredits(map, 4000);
     const tp = map.createPane("qm-terrain");
     tp.style.zIndex = "320";
     tp.style.pointerEvents = "none";

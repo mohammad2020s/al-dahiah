@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { discreetCredits } from "./mapCredits";
 import { Flag, Navigation } from "lucide-react";
 
 // «سباق ملح القصب» (21 Nov 2026): the three routes from the official race posters, traced by hand on
@@ -57,6 +58,8 @@ export function RaceRoutes({ en }: { en: boolean }) {
       maxZoom: 19,
       attribution: "Imagery &copy; Esri",
     }).addTo(m);
+    m.attributionControl.setPrefix(false);
+    discreetCredits(m, 4000);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
     setTimeout(() => m.invalidateSize(), 350);

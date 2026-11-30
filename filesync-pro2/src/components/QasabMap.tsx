@@ -13,6 +13,7 @@ import {
   drawRoads, type Cat, type LL, type MapData, type Mode, type Place,
 } from "./qasabMapCore";
 import { openNavigation } from "./NavigateSheet";
+import { discreetCredits } from "./mapCredits";
 import { LINES, NavVoice, announceAt, cumulative, parseSteps, phrase, spokenDistance, type NavStep } from "./qasabNav";
 
 // «خريطة القصب» (owner, 29 Nov): the guide's own drawn map of Al-Qasab. Roads, their names, the salt
@@ -244,6 +245,7 @@ export default function QasabMap({
       fadeAnimation: true,
     });
     map.attributionControl.setPrefix(false).addAttribution(OSM_CREDIT);
+    discreetCredits(map);
     map.createPane("qm-area").style.zIndex = "330";
     map.createPane("qm-roads").style.zIndex = "360";
     map.createPane("qm-route").style.zIndex = "420";

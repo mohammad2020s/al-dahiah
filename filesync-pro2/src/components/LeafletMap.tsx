@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { discreetCredits } from "./mapCredits";
 
 export type MapPoint = { id: string; lat: number; lng: number; title: string; label?: string; kind?: "cafe" | "nature" | "mosque" | "wc" };
 
@@ -35,6 +36,8 @@ export function LeafletMap({
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    discreetCredits(map, 4000);
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     // The card may still be animating in; recompute size once it settles

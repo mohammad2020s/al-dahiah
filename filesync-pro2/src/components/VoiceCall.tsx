@@ -1291,7 +1291,7 @@ registerProcessor('mic-processor', MicProcessor);`;
                   {isEn ? "Transmitting audio..." : "جاري التقاط الصوت..."}
                 </span>
               ) : (
-                isEn ? "Pure direct live voice broadcast with Gemini Live." : "بث صوتي تفاعلي حي ومباشر عبر تقنية Gemini Live."
+                isEn ? "A live voice call with Al-Dahiya." : "مكالمة صوتية مباشرة مع الداهية."
               )}
             </p>
           </div>

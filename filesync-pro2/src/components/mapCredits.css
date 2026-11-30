@@ -1,0 +1,17 @@
+.leaflet-control-attribution.dh-credits { transition: opacity 250ms ease; }
+.leaflet-control-attribution.dh-folded {
+  font-size: 0 !important;
+  width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  margin: 0 6px 6px 0 !important;
+  border-radius: 50% !important;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: rgba(253, 249, 243, 0.8) !important;
+  box-shadow: 0 1px 4px rgba(63, 42, 34, 0.25);
+  opacity: 0.75;
+}
+.leaflet-control-attribution.dh-folded * { display: none !important; }
+.leaflet-control-attribution.dh-folded::before { content: "i"; font: italic 700 12px/1 Georgia, "Times New Roman", serif; color: #7d3a22; }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { discreetCredits } from "./mapCredits";
 import {
   ArrowUp,
   CornerUpLeft,
@@ -261,6 +262,8 @@ export function NavigateSheet({ language = "ar" }: { language?: "ar" | "en" }) {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     }).addTo(map);
+    map.attributionControl.setPrefix(false);
+    discreetCredits(map);
     map.setView([target.lat, target.lng], 16);
     layersRef.current.dest = L.marker([target.lat, target.lng], {
       icon: L.divIcon({ className: "", html: '<div class="lm-pin lm-pin-active"><span></span></div>', iconSize: [30, 30], iconAnchor: [15, 30] }),
