@@ -851,10 +851,18 @@ const navSpeakLimit = rateLimitMiddleware({
   messageEn: "Too many voice requests. Please wait a minute.",
 });
 let navAudioReady: Promise<unknown> | null = null;
+// How the map's voice must say a few words (owner's corrections)
+const NAV_SAY: [RegExp, string][] = [
+  [/(^|[\s،.!؟])وص[َُِّْ]*ل[َُِّْ]*ت[َُِّْ]*(?=$|[\s،.!؟])/g, "$1وصَلْتْ"],
+  [/ب[َُِّْ]*ي[َُِّْ]*ت[َُِّْ]*\s+ال[َُِّْ]*ن[َُِّْ]*و[َُِّْ]*ر[َُِّْ]*ي(?![\u0600-\u06FF])/g, "بَيِتْ الْنُوْرِي"],
+  [/ال[َُِّْ]*ن[َُِّْ]*و[َُِّْ]*ر[َُِّْ]*ي(?![\u0600-\u06FF])/g, "الْنُوْرِي"],
+];
+const navSpelling = (s: string) => NAV_SAY.reduce((t, [re, to]) => t.replace(re, to), s);
 apiRouter.post("/nav-speak", navSpeakLimit, async (req: Request, res: Response) => {
   const text = String(req.body?.text || "").replace(/\s+/g, " ").trim().slice(0, 160);
   if (!text) return res.status(400).json({ error: "Text is required" });
-  const id = createHash("sha256").update("nav1|" + text).digest("hex").slice(0, 40);
+  // nav2: «وصَلْتْ» and «الْنُوْرِي» (light ر) spelled for the voice (owner, 30 Nov); older sounds are left behind
+  const id = createHash("sha256").update("nav2|" + text).digest("hex").slice(0, 40);
   const d = getD1();
   if (d) {
     try {
@@ -871,7 +879,7 @@ apiRouter.post("/nav-speak", navSpeakLimit, async (req: Request, res: Response) 
   }
   const keys = voiceKeys("tts");
   if (keys.length === 0) return res.status(503).json({ error: "Speech is unavailable right now" });
-  const spoken = ttsSpelling(speakableTownName(applyTaught(applyNajdiPhoneticDiacritics(text)))).slice(0, 220);
+  const spoken = navSpelling(ttsSpelling(speakableTownName(applyTaught(applyNajdiPhoneticDiacritics(text))))).slice(0, 220);
   const limit = maxSpeechSeconds(spoken) + 2;
   let lastError = "TTS error";
   for (const { tier, key } of keys) {

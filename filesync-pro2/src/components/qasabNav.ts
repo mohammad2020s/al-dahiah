@@ -76,24 +76,30 @@ export function phrase(s: NavStep, en: boolean, withName = true): string {
   return en ? `Continue straight${on}` : `كمّل على طول${on}`;
 }
 
-/** Distances said the way people say them, in a few fixed steps (so the audio is reused) */
+/** The distance as people say it, rounded to the nearest of a few steps (so it's true when said,
+ * and the same phrase, with its sound, comes back on other trips) */
+const DIST: [number, string, string][] = [
+  [50, "خمسين متر", "50 metres"],
+  [100, "مية متر", "100 metres"],
+  [150, "مية وخمسين متر", "150 metres"],
+  [200, "ميتين متر", "200 metres"],
+  [250, "ميتين وخمسين متر", "250 metres"],
+  [300, "ثلاث مية متر", "300 metres"],
+  [400, "أربع مية متر", "400 metres"],
+  [500, "نص كيلو", "half a kilometre"],
+  [700, "سبع مية متر", "700 metres"],
+  [1000, "كيلو", "one kilometre"],
+  [1500, "كيلو ونص", "one and a half kilometres"],
+  [2000, "كيلوين", "two kilometres"],
+];
 export function spokenDistance(m: number, en: boolean): { at: number; text: string } {
-  const steps: [number, string, string][] = [
-    [50, "خمسين متر", "50 metres"],
-    [100, "مية متر", "100 metres"],
-    [200, "ميتين متر", "200 metres"],
-    [300, "ثلاث مية متر", "300 metres"],
-    [500, "نص كيلو", "half a kilometre"],
-    [1000, "كيلو", "one kilometre"],
-    [2000, "كيلوين", "two kilometres"],
-  ];
-  let pick = steps[0];
-  for (const st of steps) if (m >= st[0]) pick = st;
+  let pick = DIST[0];
+  for (const st of DIST) if (Math.abs(st[0] - m) < Math.abs(pick[0] - m)) pick = st;
   return { at: pick[0], text: en ? pick[2] : pick[1] };
 }
 
-/** When to speak about a manoeuvre: early (with the distance) and right at it */
-export const announceAt = (mode: Mode) => (mode === "car" ? { far: 200, near: 45 } : { far: 50, near: 14 });
+/** When to speak about a manoeuvre: early with the distance (between minFar and far), then right at it */
+export const announceAt = (mode: Mode) => (mode === "car" ? { far: 300, minFar: 90, near: 45 } : { far: 70, minFar: 30, near: 14 });
 
 export const LINES = {
   start: (en: boolean) => (en ? "Let's go! I'll tell you when to turn." : "يلا نمشي! كمّل، وأنا أعلّمك متى تلف."),
@@ -124,7 +130,7 @@ export class NavVoice {
     shared = v;
   }
   private cache = new Map<string, Promise<string | null>>();
-  private queue: string[] = [];
+  private queue: { text: string; until: number }[] = [];
   private busy = false;
   muted = false;
   constructor(private en: boolean) {}
@@ -147,24 +153,27 @@ export class NavVoice {
     });
   }
 
-  say(text: string) {
+  /** ttl: if the sound isn't ready within this many ms, skip it (its distance would no longer be true) */
+  say(text: string, ttl = 6000) {
     if (this.muted || !text) return;
     this.prefetch(text);
     // only the newest instruction matters: drop anything still waiting
-    this.queue = [text];
+    this.queue = [{ text, until: Date.now() + ttl }];
     void this.pump();
   }
 
   private async pump() {
     if (this.busy) return;
-    const text = this.queue.shift();
-    if (!text) return;
+    const item = this.queue.shift();
+    if (!item) return;
+    const { text, until } = item;
     this.busy = true;
     try {
-      const url = await Promise.race([this.cache.get(text) || Promise.resolve(null), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
-      if (this.muted) return;
+      const wait = Math.max(0, until - Date.now());
+      const url = await Promise.race([this.cache.get(text) || Promise.resolve(null), new Promise<null>((r) => setTimeout(() => r(null), wait))]);
+      if (this.muted || this.queue.length) return; // a newer instruction came in meanwhile
       if (url) await this.play(url);
-      else this.browserVoice(text);
+      else if (Date.now() <= until) this.browserVoice(text);
     } finally {
       this.busy = false;
       if (this.queue.length) void this.pump();

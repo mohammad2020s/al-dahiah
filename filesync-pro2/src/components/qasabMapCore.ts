@@ -50,6 +50,13 @@ export function distToSeg(p: LL, a: LL, b: LL) {
   const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
+/** Distance (m) from p to the segment a–b, and how far along it (0…1) the nearest point is */
+export function projectOnSeg(p: LL, a: LL, b: LL): [number, number] {
+  const [px, py] = xy(p), [ax, ay] = xy(a), [bx, by] = xy(b);
+  const dx = bx - ax, dy = by - ay;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+  return [Math.hypot(px - (ax + t * dx), py - (ay + t * dy)), t];
+}
 export const bearing = (a: LL, b: LL) => {
   const [ax, ay] = xy(a), [bx, by] = xy(b);
   return ((Math.atan2(bx - ax, by - ay) * 180) / Math.PI + 360) % 360;

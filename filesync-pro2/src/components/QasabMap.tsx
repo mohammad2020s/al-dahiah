@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { Language } from "../i18n";
 import {
-  CAT, CATS, CURATED, ICON, OSM_CREDIT, RATED_KEY, ROUTER, TOWN, CENTER, bearing, bestRun, distToSeg, edgeW, esc, fetchT, fmtDist, fmtMin,
+  CAT, CATS, CURATED, ICON, OSM_CREDIT, RATED_KEY, ROUTER, TOWN, CENTER, bearing, bestRun, distToSeg, projectOnSeg, edgeW, esc, fetchT, fmtDist, fmtMin,
   loadData, meters, num, pinHtml, readRated, roadW, terrainLayer, withOsm, xy,
   drawRoads, type Cat, type LL, type MapData, type Mode, type Place,
 } from "./qasabMapCore";
@@ -592,7 +592,7 @@ export default function QasabMap({
       }
       setLocIssue(err.code === 1 ? (siteAllowed ? "device-off" : "site-denied") : "unavailable");
     };
-    id = navigator.geolocation.watchPosition(onFix, onFail, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+    id = navigator.geolocation.watchPosition(onFix, onFail, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     return () => navigator.geolocation.clearWatch(id);
   }, []);
 
@@ -634,19 +634,16 @@ export default function QasabMap({
 
   function currentHeading(): number | null {
     const p = posRef.current;
+    // 1) moving: the GPS's own direction of travel
     if (p && p.heading != null && !Number.isNaN(p.heading) && (p.speed || 0) > 1.2) return p.heading;
-    if (compassRef.current != null) return compassRef.current;
+    // 2) guiding: along the road of the route (steadier than a phone's compass in a car)
     const r = routeRef.current;
-    if (r && p && r.line.length > 1) {
-      // No compass: point the arrow along the road ahead
-      let best = 0, bd = Infinity;
-      for (let i = 0; i < r.line.length; i++) {
-        const d = meters(p, { lat: r.line[i][0], lng: r.line[i][1] });
-        if (d < bd) ((bd = d), (best = i));
-      }
-      const nxt = r.line[Math.min(best + 1, r.line.length - 1)];
-      return bearing([p.lat, p.lng], nxt);
+    if (r && r.line.length > 1) {
+      const i = Math.min(userIdxRef.current, r.line.length - 2);
+      return bearing(r.line[i], r.line[i + 1]);
     }
+    // 3) standing: the compass
+    if (compassRef.current != null) return compassRef.current;
     return null;
   }
   function turnMe() {
@@ -666,13 +663,44 @@ export default function QasabMap({
     rot.style.transform = `rotate(${rotRef.current}deg)`;
   }
 
-  // Draw / move the blue dot, glide it between fixes
+  // Draw / move the blue dot. Between two fixes it glides at the pace the fixes come in (so it moves
+  // smoothly instead of jumping), and while guiding it sits on the road of the route, as on Google Maps.
+  const lastFixAtRef = useRef(0);
+  const drawnAtRef = useRef(0);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !pos) return;
     const layers = L_.current;
+    const now = performance.now();
+    const dt = lastFixAtRef.current ? Math.max(250, Math.min(1600, now - lastFixAtRef.current)) : 600;
+    lastFixAtRef.current = now;
+
+    // waiting to start a route?
+    if (pendingRef.current) {
+      const p = pendingRef.current;
+      pendingRef.current = null;
+      void startRoute(p);
+    }
+    const r = routeRef.current;
+    const here: LL = [pos.lat, pos.lng];
+    let shown: LL = here;
+    let routeInfo: { idx: number; at: LL; along: number; off: number } | null = null;
+    if (r && r.line.length > 1) {
+      // where on the route the visitor is (ties go further along: roads can double back)
+      let off = Infinity, idx = 0, tt = 0;
+      for (let i = 0; i < r.line.length - 1; i++) {
+        const [d, t] = projectOnSeg(here, r.line[i], r.line[i + 1]);
+        if (d < off - 0.5 || (Math.abs(d - off) <= 0.5 && i >= userIdxRef.current)) ((off = d), (idx = i), (tt = t));
+      }
+      const A = r.line[idx], B = r.line[idx + 1];
+      const at: LL = [A[0] + (B[0] - A[0]) * tt, A[1] + (B[1] - A[1]) * tt];
+      const along = r.cum[idx] + (r.cum[idx + 1] - r.cum[idx]) * tt;
+      routeInfo = { idx, at, along, off };
+      if (off < 22 + Math.min(pos.acc, 20)) shown = at; // on the road: draw the dot on it
+    }
+
     if (!layers.me) {
-      layers.me = L.marker([pos.lat, pos.lng], {
+      layers.me = L.marker(shown, {
         icon: L.divIcon({
           className: "qm-me-icon",
           html: '<div class="qm-me"><div class="qm-me-pulse"></div><div class="qm-me-rot"><div class="qm-me-beam"></div><svg class="qm-me-arrow" viewBox="0 0 34 38"><path d="M17 3 L30 34 L17 27 L4 34 Z"/></svg></div><div class="qm-me-dot"></div></div>',
@@ -685,16 +713,17 @@ export default function QasabMap({
     } else {
       const from = layers.me.getLatLng();
       const t0 = performance.now();
+      const dur = r ? dt : Math.min(dt, 800);
       cancelAnimationFrame(meAnimRef.current);
       const step = (t: number) => {
-        const k = Math.min(1, (t - t0) / 800);
-        const e = k * (2 - k);
-        layers.me?.setLatLng([from.lat + (pos.lat - from.lat) * e, from.lng + (pos.lng - from.lng) * e]);
+        const k = Math.min(1, (t - t0) / dur);
+        const e = r ? k : k * (2 - k); // steady pace while driving / walking a route
+        layers.me?.setLatLng([from.lat + (shown[0] - from.lat) * e, from.lng + (shown[1] - from.lng) * e]);
         if (k < 1) meAnimRef.current = requestAnimationFrame(step);
       };
       meAnimRef.current = requestAnimationFrame(step);
     }
-    if (pos.acc > 25 && pos.acc < 3000) {
+    if (pos.acc > 25 && pos.acc < 3000 && !(r && routeInfo && routeInfo.off < 30)) {
       if (!layers.acc) layers.acc = L.circle([pos.lat, pos.lng], { radius: pos.acc, renderer: layers.area, className: "qm-acc", interactive: false }).addTo(map);
       else layers.acc.setLatLng([pos.lat, pos.lng]).setRadius(pos.acc);
     } else if (layers.acc) {
@@ -703,37 +732,24 @@ export default function QasabMap({
     }
     turnMe();
 
-    // waiting to start a route?
-    if (pendingRef.current) {
-      const p = pendingRef.current;
-      pendingRef.current = null;
-      void startRoute(p);
-      return;
-    }
-    const r = routeRef.current;
-    if (!r) return;
-    const here: LL = [pos.lat, pos.lng];
+    if (!r || !routeInfo) return;
     // arrived?
     if (meters(pos, r.place) <= (r.place.radius || 40) + Math.min(pos.acc, 40) * 0.5) {
       arrive(r.place);
       return;
     }
     // left the line → a new route (at most every 12 s)
-    let off = Infinity, idx = 0;
-    for (let i = 0; i < r.line.length - 1; i++) {
-      const d = distToSeg(here, r.line[i], r.line[i + 1]);
-      // ties go to the segment further along (the road can double back on itself)
-      if (d < off - 0.5 || (Math.abs(d - off) <= 0.5 && i >= userIdxRef.current)) ((off = d), (idx = i));
-    }
-    if (off > 50 + Math.min(pos.acc, 60) && Date.now() - lastFetchRef.current > 12000) {
+    if (routeInfo.off > 50 + Math.min(pos.acc, 60) && Date.now() - lastFetchRef.current > 12000) {
       void startRoute(r.place, r.mode, true);
       return;
     }
+    const { idx, along } = routeInfo;
     userIdxRef.current = idx;
+    // The road already driven disappears: the line starts where the visitor is
+    if (Date.now() - drawnAtRef.current > 1500) trimRoute([routeInfo.at, ...r.line.slice(idx + 1)]);
     const total = r.cum[r.cum.length - 1] || 0;
-    const along = r.cum[idx] + meters(pos, { lat: r.line[idx][0], lng: r.line[idx][1] });
     const left = Math.max(0, total - along);
-    // the next manoeuvre, and the Dahiah saying it (early with the distance, then right at it)
+    // the next manoeuvre, and the Dahiah saying it: early with the real distance, then right at it
     const ni = r.steps.findIndex((st) => r.cum[st.idx] > along + 5);
     let next: RouteState["next"];
     if (ni >= 0) {
@@ -742,22 +758,25 @@ export default function QasabMap({
       next = { i: ni, d };
       const when = announceAt(r.mode);
       const v = voiceRef.current!;
-      if (d <= when.far && d > when.near + 20 && !spokenRef.current.has(`${ni}f`)) {
+      if (d <= when.far && d >= when.minFar && !spokenRef.current.has(`${ni}f`)) {
         spokenRef.current.add(`${ni}f`);
-        v.say(LINES.far(st, spokenDistance(when.far, en).text, en));
+        // said only if its sound is ready in time, so the distance it says is still true
+        v.say(LINES.far(st, spokenDistance(d, en).text, en), 3500);
       } else if (d <= when.near && !spokenRef.current.has(`${ni}n`)) {
         spokenRef.current.add(`${ni}n`);
         spokenRef.current.add(`${ni}f`);
-        v.say(LINES.near(st, en));
+        v.say(LINES.near(st, en), 4000);
       }
-      // the next few phrases, fetched before they are needed
+      // the next few phrases, fetched before they are needed (at the distance they'll be said)
       for (const s2 of r.steps.slice(ni, ni + 3)) {
         v.prefetch(LINES.far(s2, spokenDistance(when.far, en).text, en));
         v.prefetch(LINES.near(s2, en));
       }
+      if (d > when.far && d < when.far + 120) v.prefetch(LINES.far(st, spokenDistance(when.far - 10, en).text, en));
     }
     setRoute((cur) => (cur ? { ...cur, left, next, eta: cur.dist > 0 ? (cur.dur * left) / cur.dist : cur.eta } : cur));
-    if (followRef.current) map.panTo(here, { animate: true, duration: 0.8 });
+    // following: the map moves at the dot's own pace, so the dot stays put on the screen
+    if (followRef.current) map.panTo(shown, { animate: true, duration: dt / 1000, easeLinearity: 1, noMoveStart: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos]);
 
@@ -778,6 +797,12 @@ export default function QasabMap({
   function clearRoute() {
     for (const l of L_.current.route) l.remove();
     L_.current.route = [];
+    routeLinesRef.current = [];
+  }
+  const routeLinesRef = useRef<L.Polyline[]>([]);
+  function trimRoute(rest: LL[]) {
+    if (rest.length < 2) return;
+    for (const pl of routeLinesRef.current) pl.setLatLngs(rest);
   }
   function drawRoute(line: LL[], dest: Place, animate: boolean) {
     const map = mapRef.current;
@@ -789,10 +814,13 @@ export default function QasabMap({
     const main = L.polyline(line, { ...base, color: "#e0773f", weight: 6.5, opacity: 1 }).addTo(map);
     const end = L.circleMarker([dest.lat, dest.lng], { renderer, radius: 8, className: "qm-route-dest", interactive: false }).addTo(map);
     L_.current.route = [edge, main, end];
+    routeLinesRef.current = [edge, main];
+    drawnAtRef.current = animate ? Date.now() : 0;
     const addFlow = () => {
       if (!L_.current.route.includes(main)) return;
-      const flow = L.polyline(line, { ...base, color: "#fff7ec", weight: 2.6, opacity: 0.95, dashArray: "1 13", className: "qm-route-flow" }).addTo(map);
+      const flow = L.polyline(routeLinesRef.current[1]?.getLatLngs() as L.LatLng[] || line, { ...base, color: "#fff7ec", weight: 2.6, opacity: 0.95, dashArray: "1 13", className: "qm-route-flow" }).addTo(map);
       L_.current.route.push(flow);
+      routeLinesRef.current.push(flow);
     };
     if (!animate) return addFlow();
     // the line draws itself from the visitor to the place
@@ -1194,7 +1222,7 @@ export default function QasabMap({
                   voiceRef.current!.muted = false;
                   voiceRef.current?.unlock();
                   const nx = route.next ? route.steps[route.next.i] : null;
-                  voiceRef.current?.say(nx ? LINES.far(nx, spokenDistance(announceAt(route.mode).far, en).text, en) : LINES.start(en));
+                  voiceRef.current?.say(nx ? LINES.far(nx, spokenDistance(route.next!.d, en).text, en) : LINES.start(en));
                 }
               }}
               aria-pressed={!muted}
