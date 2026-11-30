@@ -32,7 +32,7 @@ import {
   Landmark,
   ScrollText,
 } from "lucide-react";
-import { MalhAlQasabLogo } from "../components/BrandLogos";
+import { DahiahLogo } from "../components/BrandLogos";
 import { RichText } from "../components/RichText";
 import { NavigateSheet, openNavigation } from "../components/NavigateSheet";
 // The call screen pulls in three.js and the salt bag; load it only when someone calls
@@ -834,7 +834,7 @@ export default function Home() {
         <header className="card-contour heritage-frame flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white/95 px-4 py-2.5">
           {/* Logo & Name */}
           <div className="flex items-center gap-3">
-            <MalhAlQasabLogo size="md" className="rounded-2xl" />
+            <DahiahLogo size="md" />
             <div>
               <h1 className="font-kufi text-xl sm:text-2xl font-bold leading-none text-[#86391f]">
                 الداهية
@@ -1003,7 +1003,7 @@ export default function Home() {
                 /* Welcome screen: the photo behind the visitor right now, then questions with icons */
                 <div className="mx-auto flex min-h-[400px] max-w-xl flex-col items-center justify-center text-center">
                   <div className="najdi-arch mb-3 border border-[#daad9e] bg-white p-1.5 pt-3 shadow-md ring-1 ring-[#c46f57]/30 ring-offset-2 ring-offset-[#faf5ef]">
-                    <MalhAlQasabLogo size="lg" />
+                    <DahiahLogo size="lg" />
                   </div>
                   <h2 className="font-kufi text-2xl font-bold text-[#3f2a22] sm:text-3xl">{t.welcomeTitle}</h2>
                   <div className="orn-divider mt-2 w-48" aria-hidden="true"><i /></div>

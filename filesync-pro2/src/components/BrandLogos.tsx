@@ -1,6 +1,28 @@
 import React, { useState } from "react";
 
 /**
+ * The Dahiah's own logo (owner, 30 Nov: «اجعل الشعار ك شعار رسمي لموقع الداهية ولكل المواقع»):
+ * Al-Qasab's entrance gate, crowned with its merlons, speaking (the guide). Transparent PNG.
+ */
+export const DahiahLogo: React.FC<{
+  size?: "sm" | "md" | "lg" | "xl";
+  className?: string;
+}> = ({ size = "md", className = "" }) => {
+  const sizeClass = { sm: "size-10", md: "size-12", lg: "size-20", xl: "size-28 sm:size-32" }[size];
+  return (
+    <img
+      src="/images/dahiah-logo-512.png"
+      alt="شعار الداهية"
+      width={512}
+      height={512}
+      className={`${sizeClass} shrink-0 select-none object-contain drop-shadow-sm ${className}`}
+      loading="eager"
+      draggable={false}
+    />
+  );
+};
+
+/**
  * Malh Al-Qasab Official Brand Logo (from /images/Aldahiah-logo.jfif or /images/logo.png)
  * Displays the authentic terracotta salt-contour typography logo uploaded by the user.
  */

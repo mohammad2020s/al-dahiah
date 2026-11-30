@@ -6,7 +6,7 @@ export const SHOTS_PAGE_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <title>لقطات الزوار - الداهية</title>
-<link rel="icon" href="/images/logo.png" />
+<link rel="icon" type="image/png" href="/images/dahiah-logo-32.png" />
 <style>
   :root { --brand:#a5492a; --ink:#3f2a22; --muted:#6f5446; --line:#e2d5c6; --bg:#f1e7da; --card:#fffdf9; }
   * { box-sizing: border-box; }

@@ -6,7 +6,7 @@ export const STATS_PAGE_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <title>أسئلة الزوار - الداهية</title>
-<link rel="icon" href="/images/logo.png" />
+<link rel="icon" type="image/png" href="/images/dahiah-logo-32.png" />
 <style>
   :root { --brand:#b82e24; --brand-dark:#992017; --ink:#321210; --muted:#7a5a57; --line:#f2d4d1; --bg:#fbf6f4; --card:#fff; --soft:#fffaf9; --ok:#0f766e; --warn:#b45309; }
   * { box-sizing: border-box; }

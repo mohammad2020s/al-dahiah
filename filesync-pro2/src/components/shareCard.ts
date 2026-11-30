@@ -87,7 +87,7 @@ export async function drawShareCard(opts: { stamps: Record<string, number>; name
   }
 
   // Logo
-  const logo = await loadImage("/images/logo.png");
+  const logo = await loadImage("/images/dahiah-logo-512.png"); // the Dahiah's own logo (the gate)
   ctx.fillStyle = "#fff";
   roundRect(ctx, W / 2 - 80, 50, 160, 160, 36);
   ctx.fill();

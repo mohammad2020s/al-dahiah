@@ -1,5 +1,5 @@
 import React from "react";
-import { MalhAlQasabLogo } from "./BrandLogos";
+import { DahiahLogo } from "./BrandLogos";
 
 interface AlQasabLogoProps {
   size?: "small" | "normal" | "large" | "welcome" | "xl";
@@ -19,5 +19,5 @@ export const AlQasabLogo: React.FC<AlQasabLogoProps> = ({
     xl: "xl",
   };
 
-  return <MalhAlQasabLogo size={sizeMap[size] || "md"} className={className} />;
+  return <DahiahLogo size={sizeMap[size] || "md"} className={className} />;
 };

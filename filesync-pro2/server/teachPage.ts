@@ -7,7 +7,7 @@ export const TEACH_PAGE_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <title>تعليم النطق - الداهية</title>
-<link rel="icon" href="/images/logo.png" />
+<link rel="icon" type="image/png" href="/images/dahiah-logo-32.png" />
 <style>
   :root { --brown:#94532d; --dark:#4a2614; --gold:#b8893d; --ink:#2b1a10; --muted:#7a5a45; --line:#e8d6bd; --bg:#f7efe2; --card:#fffaf2; --ok:#0f766e; --bad:#b42318; }
   * { box-sizing:border-box; }
