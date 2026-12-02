@@ -2,7 +2,7 @@
 // ومايقدر يسوي اي شي»). While on, every page, address and API answers with the notice (503), on
 // al-dahiah.com, usar.al-dahiah.com and the Render copy alike. Only the owner keeps his pages
 // (التسجيلات، الرسائل، الإحصائيات…) and their data, with his key. To reopen the site: set it to false.
-export const MAINTENANCE = true;
+export const MAINTENANCE = false;
 
 /** The owner's own pages (each asks for his key) */
 const OWNER_PAGES = new Set(["/stats", "/stamps", "/teach", "/inbox", "/visitors", "/shots", "/survey", "/families-inbox"]);
