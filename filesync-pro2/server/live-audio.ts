@@ -727,8 +727,15 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
  * Owner only (ad voice-overs, 3 Dec): one line said by the call itself — same model, voice, instructions
  * and spellings as a real Arabic call — read word for word. Returns 24 kHz PCM and what it actually said.
  */
-export function callSay(text: string, openSock: OpenSock, style = "", asWritten = false): Promise<{ pcm: Buffer; said: string }> {
-  const keys = voiceKeys("live");
+export async function callSay(text: string, openSock: OpenSock, style = "", asWritten = false): Promise<{ pcm: Buffer; said: string }> {
+  let last: any = new Error("no live key");
+  for (const { key } of voiceKeys("live")) {
+    try { return await callSayWith(key, text, openSock, style, asWritten); } catch (e) { last = e; }
+  }
+  throw last;
+}
+function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: string, asWritten: boolean): Promise<{ pcm: Buffer; said: string }> {
+  const keys = [{ key: liveKey }];
   if (!keys.length) return Promise.reject(new Error("no live key"));
   const instruction = spokenForm(liveSystemInstruction("ar"), callSpelling) +
     "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق." +
