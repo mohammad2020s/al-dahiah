@@ -727,12 +727,13 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
  * Owner only (ad voice-overs, 3 Dec): one line said by the call itself — same model, voice, instructions
  * and spellings as a real Arabic call — read word for word. Returns 24 kHz PCM and what it actually said.
  */
-export function callSay(text: string, openSock: OpenSock, style = ""): Promise<{ pcm: Buffer; said: string }> {
+export function callSay(text: string, openSock: OpenSock, style = "", asWritten = false): Promise<{ pcm: Buffer; said: string }> {
   const keys = voiceKeys("live");
   if (!keys.length) return Promise.reject(new Error("no live key"));
   const instruction = spokenForm(liveSystemInstruction("ar"), callSpelling) +
-    "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق.";
-  const line = spokenForm(text, callSpelling);
+    "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق." +
+    (asWritten ? "\nفي هذا التسجيل بس (أمر صاحب الموقع، يلغي أي قاموس نطق فوق): انطق كل كلمة مشكولة بالحركات المكتوبة عليها بالضبط، حرف حرف: السكون ساكن، والفتحة فتحة، والضمة ضمة، والكسرة كسرة، حتى اسمك واسم البلد." : "");
+  const line = asWritten ? text : spokenForm(text, callSpelling);
   const prompt = `قل هذا النص بصوتك بالحرف، ${style || "بحماس إعلان ونبرة فرحانة وواضحة"}، وبس هو بدون أي كلمة زيادة:\n«${line}»`;
   return new Promise((resolve, reject) => {
     const ws = openSock(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${keys[0].key}`);

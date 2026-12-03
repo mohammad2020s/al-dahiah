@@ -347,7 +347,7 @@ export default {
       const text = (url.searchParams.get("t") || "").slice(0, 600);
       if (!text) return new Response("t?", { status: 400 });
       try {
-        const { pcm, said } = await callSay(text, openOutbound, (url.searchParams.get("style") || "").slice(0, 200));
+        const { pcm, said } = await callSay(text, openOutbound, (url.searchParams.get("style") || "").slice(0, 200), url.searchParams.get("raw") === "1");
         const head = Buffer.alloc(44);
         head.write("RIFF", 0); head.writeUInt32LE(36 + pcm.length, 4); head.write("WAVE", 8); head.write("fmt ", 12);
         head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(24000, 24);
