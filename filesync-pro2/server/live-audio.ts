@@ -772,7 +772,7 @@ function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: s
 }
 
 /** Owner only: a listener model writes down exactly how the key words were pronounced (no correcting). */
-export async function hearWords(pcm: Buffer, words: string): Promise<string> {
+export async function hearWords(pcm: Buffer, words: string, model = "gemini-3.8-flash"): Promise<string> {
   const key = voiceKeys("tts")[0]?.key || voiceKeys("live")[0]?.key;
   if (!key) return "no key";
   const h = Buffer.alloc(44);
@@ -781,7 +781,7 @@ export async function hearWords(pcm: Buffer, words: string): Promise<string> {
   h.writeUInt32LE(48000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
   const ai = new GoogleGenAI({ apiKey: key, httpOptions: { headers: { "User-Agent": "aistudio-build" } } });
   const r = await ai.models.generateContent({
-    model: "gemini-3.8-flash",
+    model,
     contents: [{ parts: [
       { inlineData: { mimeType: "audio/wav", data: Buffer.concat([h, pcm]).toString("base64") } },
       { text: `You are a strict Arabic phonetician. Do NOT correct anything to a known spelling; write only what is actually heard. 1) Write the whole utterance in fully vowelled Arabic script exactly as pronounced (every fatha/kasra/damma/sukoon/shadda as heard; «گ» for a g sound, «ق» for q). 2) For each of these words, each time it occurs: ${words} — give it in strict phonetic Latin as heard (aa for long a, ii, uu, doubled consonants for shadda, q for ق, g for g, S for ص, H for ح, h for ه, ' for hamza). 3) Say whether the speech overall sounds Najdi dialect or MSA. One compact answer: WHOLE: ... || WORDS: ... || DIALECT: ...` },

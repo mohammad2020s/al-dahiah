@@ -339,6 +339,15 @@ export default {
     }
 
     if (url.pathname === "/live") return await liveCall(request, url);
+    // Owner only: re-check a take (WAV body) with a chosen listener model
+    if (url.pathname === "/api/owner/hear" && request.method === "POST") {
+      const ownerKey = String(env.STATS_KEY || "");
+      if (!ownerKey || (request.headers.get("x-stats-key") || "") !== ownerKey) return new Response("Forbidden", { status: 403 });
+      const wav = Buffer.from(await request.arrayBuffer());
+      const model = /^gemini-[\w.-]+$/.test(url.searchParams.get("model") || "") ? String(url.searchParams.get("model")) : "gemini-3.8-flash";
+      const heard = await hearWords(wav.subarray(44), (url.searchParams.get("check") || "").slice(0, 300), model).catch((e: any) => "hear failed: " + String(e?.message || e).slice(0, 200));
+      return new Response(heard, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     // Owner only: a line said by the call voice itself (ad voice-overs), as a WAV download
     if (url.pathname === "/api/owner/call-say") {
       const ownerKey = String(env.STATS_KEY || "");
