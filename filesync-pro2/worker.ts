@@ -20,7 +20,7 @@ import { qasabMapRouter, warmQasabMap } from "./server/qasabMap.ts";
 import { familiesRouter, FAMILIES_PAGE_HTML } from "./server/families.ts";
 import { MAINTENANCE, MAINTENANCE_HTML, MAINTENANCE_JSON, maintenanceLets } from "./server/maintenance.ts";
 import { SURVEY_PAGE_HTML } from "./server/surveyPage.ts";
-import { runCall, callSay, type Sock } from "./server/live-audio.ts";
+import { runCall, callSay, hearWords, type Sock } from "./server/live-audio.ts";
 import { useD1, getStore } from "./server/store.ts";
 import { refreshMemory, loadTaught, loadRules } from "./server/pronMemory.ts";
 import { createLimiter } from "./server/rateLimit.ts";
@@ -347,12 +347,14 @@ export default {
       const text = (url.searchParams.get("t") || "").slice(0, 600);
       if (!text) return new Response("t?", { status: 400 });
       try {
-        const { pcm, said } = await callSay(text, openOutbound, (url.searchParams.get("style") || "").slice(0, 200), url.searchParams.get("raw") === "1");
+        const { pcm, said } = await callSay(text, openOutbound, (url.searchParams.get("style") || "").slice(0, 200), url.searchParams.get("raw") === "1", (url.searchParams.get("guide") || "").slice(0, 3000));
         const head = Buffer.alloc(44);
         head.write("RIFF", 0); head.writeUInt32LE(36 + pcm.length, 4); head.write("WAVE", 8); head.write("fmt ", 12);
         head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(24000, 24);
         head.writeUInt32LE(48000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(pcm.length, 40);
-        return new Response(Buffer.concat([head, pcm]), { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Said": encodeURIComponent(said), "Access-Control-Expose-Headers": "X-Said" } });
+        const check = url.searchParams.get("check") || "";
+        const heard = check ? await hearWords(pcm, check.slice(0, 300)).catch((e: any) => "hear failed: " + String(e?.message || e).slice(0, 150)) : "";
+        return new Response(Buffer.concat([head, pcm]), { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Said": encodeURIComponent(said), "X-Heard": encodeURIComponent(heard), "Access-Control-Expose-Headers": "X-Said, X-Heard" } });
       } catch (e: any) {
         return new Response(String(e?.message || e), { status: 502 });
       }

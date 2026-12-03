@@ -727,20 +727,21 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
  * Owner only (ad voice-overs, 3 Dec): one line said by the call itself — same model, voice, instructions
  * and spellings as a real Arabic call — read word for word. Returns 24 kHz PCM and what it actually said.
  */
-export async function callSay(text: string, openSock: OpenSock, style = "", asWritten = false): Promise<{ pcm: Buffer; said: string }> {
+export async function callSay(text: string, openSock: OpenSock, style = "", asWritten = false, guide = ""): Promise<{ pcm: Buffer; said: string }> {
   let last: any = new Error("no live key");
   for (const { key } of voiceKeys("live")) {
-    try { return await callSayWith(key, text, openSock, style, asWritten); } catch (e) { last = e; }
+    try { return await callSayWith(key, text, openSock, style, asWritten, guide); } catch (e) { last = e; }
   }
   throw last;
 }
-function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: string, asWritten: boolean): Promise<{ pcm: Buffer; said: string }> {
+function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: string, asWritten: boolean, guide: string): Promise<{ pcm: Buffer; said: string }> {
   const keys = [{ key: liveKey }];
   if (!keys.length) return Promise.reject(new Error("no live key"));
   const instruction = spokenForm(liveSystemInstruction("ar"), callSpelling) +
     "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق." +
     (asWritten ? "\nفي هذا التسجيل بس (أمر صاحب الموقع): الكلمات اللي عليها حركات انطقها بالحركات المكتوبة عليها بالضبط، حرف حرف (حتى اسمك واسم البلد)، والباقي على «قاموس النطق المعتمد» و«النطق النجدي بالأصوات» فوق." : "") +
     "\nاللهجة (أهم شي في هذا التسجيل، أمر صاحب الموقع): نجدي قصبي صرف مثل شايب يسولف، مو فصحى ولا لغة مذيع نشرة. أواخر الكلمات ساكنة دايم: لا تنوين ولا إعراب (قل «خريطه» مو «خريطةٌ»، و«الممالحْ» مو «الممالحُ»). التاء المربوطة في الوقف هاء خفيفة. القاف في الكلام العادي «گ» نجدية (گل لي، گهاوي) إلا اسم البلد، والجيم معطّشة، والكاف والراء والمد مثل أهل نجد. حماس إعلان بس بصوت نجدي دافي.";
+  const fullInstruction = guide ? `${guide}\n\n${instruction}\n\n${guide}` : instruction;
   // Owner's marked words stay exactly as written; the other words get his taught pronunciations
   const hasMarks = (w: string) => /[\u064B-\u0652]/.test(w);
   const line = asWritten ? text.split(/(\s+)/).map((w) => (hasMarks(w) || /^\s+$/.test(w) ? w : applyTaught(w))).join("") : spokenForm(text, callSpelling);
@@ -754,7 +755,7 @@ function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: s
       model: "models/gemini-3.8-live",
       outputAudioTranscription: {},
       generationConfig: { responseModalities: ["AUDIO"], temperature: 0.3, speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.LIVE_VOICE || "Algenib" } } } },
-      systemInstruction: { parts: [{ text: instruction }] },
+      systemInstruction: { parts: [{ text: fullInstruction }] },
     } })));
     ws.onMessage((t) => {
       let msg: any;
@@ -768,4 +769,23 @@ function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: s
     ws.onClose((c, r) => { if (!chunks.length) { clearTimeout(timer); reject(new Error(`closed ${c} ${r}`)); } });
     ws.onError((m) => { clearTimeout(timer); reject(new Error(m)); });
   });
+}
+
+/** Owner only: a listener model writes down exactly how the key words were pronounced (no correcting). */
+export async function hearWords(pcm: Buffer, words: string): Promise<string> {
+  const key = voiceKeys("tts")[0]?.key || voiceKeys("live")[0]?.key;
+  if (!key) return "no key";
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8); h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24);
+  h.writeUInt32LE(48000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { headers: { "User-Agent": "aistudio-build" } } });
+  const r = await ai.models.generateContent({
+    model: "gemini-3.8-flash",
+    contents: [{ parts: [
+      { inlineData: { mimeType: "audio/wav", data: Buffer.concat([h, pcm]).toString("base64") } },
+      { text: `You are a strict Arabic phonetician. Do NOT correct anything to a known spelling; write only what is actually heard. 1) Write the whole utterance in fully vowelled Arabic script exactly as pronounced (every fatha/kasra/damma/sukoon/shadda as heard; «گ» for a g sound, «ق» for q). 2) For each of these words, each time it occurs: ${words} — give it in strict phonetic Latin as heard (aa for long a, ii, uu, doubled consonants for shadda, q for ق, g for g, S for ص, H for ح, h for ه, ' for hamza). 3) Say whether the speech overall sounds Najdi dialect or MSA. One compact answer: WHOLE: ... || WORDS: ... || DIALECT: ...` },
+    ] }],
+  });
+  return (r.text || "").trim().replace(/\s+/g, " ").slice(0, 1500);
 }
