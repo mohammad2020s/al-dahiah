@@ -722,3 +722,39 @@ export function runCall(clientWs: Sock, reqUrl: URL, openSock: OpenSock) {
       console.warn("[Live Audio] Client WebSocket error:", message);
     });
 }
+
+/**
+ * Owner only (ad voice-overs, 3 Dec): one line said by the call itself — same model, voice, instructions
+ * and spellings as a real Arabic call — read word for word. Returns 24 kHz PCM and what it actually said.
+ */
+export function callSay(text: string, openSock: OpenSock, style = ""): Promise<{ pcm: Buffer; said: string }> {
+  const keys = voiceKeys("live");
+  if (!keys.length) return Promise.reject(new Error("no live key"));
+  const instruction = spokenForm(liveSystemInstruction("ar"), callSpelling) +
+    "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق.";
+  const line = spokenForm(text, callSpelling);
+  const prompt = `قل هذا النص بصوتك بالحرف، ${style || "بحماس إعلان ونبرة فرحانة وواضحة"}، وبس هو بدون أي كلمة زيادة:\n«${line}»`;
+  return new Promise((resolve, reject) => {
+    const ws = openSock(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${keys[0].key}`);
+    const chunks: Buffer[] = [];
+    let said = "";
+    const timer = setTimeout(() => { ws.close(); reject(new Error("timeout")); }, 60_000);
+    ws.onOpen(() => ws.send(JSON.stringify({ setup: {
+      model: "models/gemini-3.8-live",
+      outputAudioTranscription: {},
+      generationConfig: { responseModalities: ["AUDIO"], temperature: 0.3, speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.LIVE_VOICE || "Algenib" } } } },
+      systemInstruction: { parts: [{ text: instruction }] },
+    } })));
+    ws.onMessage((t) => {
+      let msg: any;
+      try { msg = JSON.parse(t); } catch { return; }
+      if (msg.setupComplete) ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: prompt }] }], turnComplete: true } }));
+      const sc = msg.serverContent;
+      for (const p of sc?.modelTurn?.parts || []) if (p.inlineData?.data) chunks.push(Buffer.from(p.inlineData.data, "base64"));
+      if (sc?.outputTranscription?.text) said += sc.outputTranscription.text;
+      if (sc?.turnComplete) { clearTimeout(timer); ws.close(); resolve({ pcm: Buffer.concat(chunks), said: said.trim() }); }
+    });
+    ws.onClose((c, r) => { if (!chunks.length) { clearTimeout(timer); reject(new Error(`closed ${c} ${r}`)); } });
+    ws.onError((m) => { clearTimeout(timer); reject(new Error(m)); });
+  });
+}
