@@ -10,6 +10,10 @@ import { MAP_CATS, matchMapPlace, normalizeAr, wantsDirections } from "./qasabPl
 import { isLocationQuestion } from "./alQasabScope.ts";
 import { shownFamilies } from "./families.ts";
 
+/** A /usar entry that is really a rest house or chalet (shown under «الاستراحات», never as a productive family) */
+const isRestEntry = (f: { name: string; cats: string[]; products: string }) =>
+  f.cats.includes("استراحات وشاليهات") || /استراح|شاليه|شالية|منتجع|بيوت ريفي|نزل/.test(f.name + " " + f.products);
+
 const CACHE_H = "map:osm";
 const CACHE_K = "v3"; // v3: rest houses and chalets too (v2: the wide area's main roads)
 const MAX_AGE = 7 * 24 * 3600_000;
@@ -170,7 +174,7 @@ qasabMapRouter.post("/place-rating", async (req: Request, res: Response) => {
 // ───────── the chat and the call know the map ─────────
 
 const STATION_Q = /محط|بنزين|وقود|بترول|بنزينه|fuel|gas station|petrol/i;
-const FAMILY_Q = /اسر|أسر|منتجه|منتجة|بيتي|بيتيه|حلا|حلو|حلى|كيك|بهار|شعبي|شعبيه|معجنات|فطاير|فطائر|كليجا|قهوه|تمر|عطور|بخور|سدو|خياط|شاليه|شاليهات|استراح|family|home ?made|local makers/i;
+const FAMILY_Q = /اسر|أسر|منتجه|منتجة|بيتي|بيتيه|حلا|حلو|حلى|كيك|بهار|شعبي|شعبيه|معجنات|فطاير|فطائر|كليجا|قهوه|تمر|عطور|بخور|سدو|خياط|family|home ?made|local makers/i;
 const REST_Q = /استراح|شاليه|منتجع|مبيت|ابات|أبات|انام|أنام|سكن|فندق|فنادق|نزل|chalet|rest house|hotel|stay/i;
 const FOOD_Q = /مطعم|مطاعم|اكل|أكل|غدا|عشا|فطور|مخبز|بوفيه|restaurant|food|bakery/i;
 
@@ -216,7 +220,8 @@ export async function mapContextBlock(text: string, lang: "ar" | "en"): Promise<
   }
   // The productive families on the map (from /usar): what they sell and how to reach them
   if (FAMILY_Q.test(text)) {
-    const fams = await shownFamilies().catch(() => []);
+    // rest houses / chalets that registered through /usar are rest houses, not productive families
+    const fams = (await shownFamilies().catch(() => [])).filter((f) => !isRestEntry(f));
     if (fams.length) {
       lines.push(
         (lang === "en" ? "Productive families and home businesses in Al-Qasab on the map (they agreed to be shown; give their WhatsApp/phone when asked): " : "الأسر المنتجة في القصب على الخريطة (موافقين على العرض، أعطِ رقمهم إذا طُلب): ") +
@@ -231,7 +236,7 @@ export async function mapContextBlock(text: string, lang: "ar" | "en"): Promise<
     const fams = await shownFamilies().catch(() => []);
     const rests = [
       ...fams
-        .filter((f) => f.cats.includes("استراحات وشاليهات") || /استراح|شاليه|شالية|منتجع|بيوت ريفي|نزل/.test(f.name + " " + f.products))
+        .filter(isRestEntry)
         .map((f) => `${f.name}${f.area ? ` (${f.area})` : ""}: ${f.phone}${f.whatsapp ? (lang === "en" ? ", WhatsApp" : "، واتساب") : ""}`),
       ...pois.filter((p) => p.t === "rest").map((p) => (lang === "en" && p.ne ? p.ne : p.n)),
     ];
