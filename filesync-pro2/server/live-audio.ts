@@ -739,9 +739,12 @@ function callSayWith(liveKey: string, text: string, openSock: OpenSock, style: s
   if (!keys.length) return Promise.reject(new Error("no live key"));
   const instruction = spokenForm(liveSystemInstruction("ar"), callSpelling) +
     "\n\nالحين أنت تسجّل إعلان صوتي للموقع، مو مكالمة: تقول النص اللي يعطيك إياه صاحب الموقع بالحرف كلمة كلمة، بدون أي زيادة ولا ترحيب ولا سؤال في الآخر ولا أي تعليق." +
-    (asWritten ? "\nفي هذا التسجيل بس (أمر صاحب الموقع، يلغي أي قاموس نطق فوق): انطق كل كلمة مشكولة بالحركات المكتوبة عليها بالضبط، حرف حرف: السكون ساكن، والفتحة فتحة، والضمة ضمة، والكسرة كسرة، حتى اسمك واسم البلد." : "");
-  const line = asWritten ? text : spokenForm(text, callSpelling);
-  const prompt = `قل هذا النص بصوتك بالحرف، ${style || "بحماس إعلان ونبرة فرحانة وواضحة"}، وبس هو بدون أي كلمة زيادة:\n«${line}»`;
+    (asWritten ? "\nفي هذا التسجيل بس (أمر صاحب الموقع): الكلمات اللي عليها حركات انطقها بالحركات المكتوبة عليها بالضبط، حرف حرف (حتى اسمك واسم البلد)، والباقي على «قاموس النطق المعتمد» و«النطق النجدي بالأصوات» فوق." : "") +
+    "\nاللهجة (أهم شي في هذا التسجيل، أمر صاحب الموقع): نجدي قصبي صرف مثل شايب يسولف، مو فصحى ولا لغة مذيع نشرة. أواخر الكلمات ساكنة دايم: لا تنوين ولا إعراب (قل «خريطه» مو «خريطةٌ»، و«الممالحْ» مو «الممالحُ»). التاء المربوطة في الوقف هاء خفيفة. القاف في الكلام العادي «گ» نجدية (گل لي، گهاوي) إلا اسم البلد، والجيم معطّشة، والكاف والراء والمد مثل أهل نجد. حماس إعلان بس بصوت نجدي دافي.";
+  // Owner's marked words stay exactly as written; the other words get his taught pronunciations
+  const hasMarks = (w: string) => /[\u064B-\u0652]/.test(w);
+  const line = asWritten ? text.split(/(\s+)/).map((w) => (hasMarks(w) || /^\s+$/.test(w) ? w : applyTaught(w))).join("") : spokenForm(text, callSpelling);
+  const prompt = `قل هذا النص بصوتك بالحرف، باللهجة النجدية مو الفصحى، ${style || "بحماس إعلان ونبرة فرحانة وواضحة"}، وبس هو بدون أي كلمة زيادة:\n«${line}»`;
   return new Promise((resolve, reject) => {
     const ws = openSock(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${keys[0].key}`);
     const chunks: Buffer[] = [];
